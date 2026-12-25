@@ -1,0 +1,16 @@
+# Build output and caches
+.buildenv/
+build/
+dist/
+installer_output/
+__pycache__/
+*.pyc
+*.spec
+# Downloaded during the build (large; fetched again by BUILD.bat)
+bin/*.exe
+bin/ffmpeg
+bin/ffprobe
+ffmpeg_dl.zip
+ffmpeg_extract/
+innosetup.exe
+models/
