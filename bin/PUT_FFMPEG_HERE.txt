@@ -1,0 +1,18 @@
+Drop your own ffmpeg binaries into this folder before running the build
+script, and it will use these instead of acquiring a fresh copy.
+
+On Windows (BUILD.bat): place ffmpeg.exe and ffprobe.exe here. Both
+files are required — the script only skips the download when it finds
+BOTH bin\ffmpeg.exe and bin\ffprobe.exe.
+
+On macOS (BUILD_macos.sh): place ffmpeg and ffprobe here (no .exe
+extension). Both files are required, same as above, and both must be
+executable (`chmod +x bin/ffmpeg bin/ffprobe` if needed).
+
+Use the binaries matching the platform you're building for — this
+folder is shared by both build scripts, but a Windows .exe obviously
+won't help a macOS build or vice versa.
+
+(This text file itself doesn't affect anything — it's just here so the
+"bin" folder exists and shows up when you unzip the project, instead of
+you having to know to create it yourself.)
