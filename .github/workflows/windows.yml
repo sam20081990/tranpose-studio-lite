@@ -47,16 +47,23 @@ jobs:
           '@ | Set-Content diag.py
           python diag.py
       - run: python tools/test_windows_app.py looks shots -- python app/main.py
+      - name: DIAG looks with the old Frosted
+        if: always()
+        run: |
+          git fetch -q --depth=1 origin cb90c44075e1ccffa8cc53338e5a1bb91aae648b
+          git worktree add ../old cb90c44075e1ccffa8cc53338e5a1bb91aae648b
+          Copy-Item bin\*.exe ..\old\bin
+          python tools/test_windows_app.py looks shots-old -- python ../old/app/main.py
       - name: DIAG pictures
         if: always()
         run: |
           @'
           import base64, glob, io
           from PIL import Image
-          for f in sorted(glob.glob("shots/*-red.png")):
+          for f in sorted(glob.glob("shots*/*frosted-red.png")):
               if "then" in f: continue
               b=io.BytesIO(); Image.open(f).convert("RGB").save(b,"JPEG",quality=60)
-              print("PIC", f.replace("\\","/").split("/")[-1], base64.b64encode(b.getvalue()).decode())
+              print("PIC", f.replace("\\","_").replace("/","_"), base64.b64encode(b.getvalue()).decode())
           '@ | Set-Content pics.py
           python pics.py
       - uses: actions/upload-artifact@v4
