@@ -177,6 +177,13 @@ ON_GLASS = {
     "secondary_grad_bottom": "#13111d",
 }
 
+# With Frosted's cut-out background, the title and subtitle sit on tinted desktop. These
+# stay readable whether that desktop is black or white.
+TITLE_ON_TINT = {
+    "light": {"neon_cyan": "#004a70", "neon_magenta": "#8a0058", "neon_violet": "#4c1d95"},
+    "dark": {"neon_cyan": "#00e5ff", "neon_magenta": "#ffb3e8", "neon_violet": "#dcc2ff"},
+}
+
 # NOTE on dark-mode text contrast: DARK["fg_muted"] and DARK["input_border"]
 # / DARK["track"] were brightened relative to the earlier version — those
 # were the specific tokens driving "hard to read in dark mode" text
@@ -392,6 +399,7 @@ class ThemeManager:
         c = dict(LIGHT if mode == "light" else DARK)
         if self._window_bg_override:
             c["window_bg"] = self._window_bg_override
+            c.update(TITLE_ON_TINT["light" if mode == "light" else "dark"])
         if self._on_glass:
             c.update(ON_GLASS)
         self.colors = c
@@ -412,7 +420,8 @@ class ThemeManager:
         s.configure("CardMuted.TLabel", background=c["card_bg"], foreground=c["fg_muted"])
         s.configure("CardHeading.TLabel", background=c["card_bg"], foreground=c["fg"], font=heading_font)
         s.configure("Title.TLabel", background=c["window_bg"], foreground=c["fg"], font=title_font)
-        s.configure("Subtitle.TLabel", background=c["window_bg"], foreground=c["fg_muted"])
+        s.configure("Subtitle.TLabel", background=c["window_bg"],
+                    foreground=c["fg"] if self._window_bg_override else c["fg_muted"])
         s.configure("Header.TFrame", background=c["window_bg"])
 
         # 'clam' honors these directly, unlike the native theme this app

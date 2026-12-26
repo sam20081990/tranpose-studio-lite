@@ -47,13 +47,9 @@ jobs:
           '@ | Set-Content diag.py
           python diag.py
       - run: python tools/test_windows_app.py looks shots -- python app/main.py
-      - name: DIAG looks with the old Frosted
+      - name: DIAG looks with Windows glass forced
         if: always()
         run: |
-          git fetch -q --depth=1 origin cb90c44075e1ccffa8cc53338e5a1bb91aae648b
-          git worktree add ../old cb90c44075e1ccffa8cc53338e5a1bb91aae648b
-          Copy-Item bin\*.exe ..\old\bin
-          python tools/test_windows_app.py looks shots-old -- python ../old/app/main.py
           "import sys; sys.path.insert(0,'app'); import winglass; winglass._screen_pixel=lambda *a:(255,)*3; import main; main.main()" | Set-Content forced.py
           python tools/test_windows_app.py looks shots-forced -- python forced.py
           exit 0
@@ -63,7 +59,7 @@ jobs:
           @'
           import base64, glob, io
           from PIL import Image
-          for f in sorted(glob.glob("shots*/*frosted-red.png")):
+          for f in sorted(glob.glob("shots*/*frosted-over-*.png")):
               if "then" in f: continue
               b=io.BytesIO(); Image.open(f).convert("RGB").save(b,"JPEG",quality=60)
               print("PIC", f.replace("\\","_").replace("/","_"), base64.b64encode(b.getvalue()).decode())

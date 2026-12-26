@@ -45,6 +45,7 @@ MIN_ALPHA = 0.45              # the most see-through "fade" goes, so text stays 
 GLASS_KEYS = {"dark": "#0a0710", "light": "#f4f3fa"}
 GLASS_TINTS = {"dark": "#0A0C14", "light": "#F2F0F8"}
 WATCH_MS = 40                 # how often the pane's place and Ctrl+Shift+0 are checked
+MIN_TINT = 0.62               # tests/test_winglass.py works out the text contrast this leaves
 BLUR_TEST_MS = 3500           # Windows can take seconds to fall back from blur to a block
 
 
@@ -59,20 +60,11 @@ def alpha_for(opacity_0_100) -> float:
     return round(MIN_ALPHA + (1 - MIN_ALPHA) * o, 3)
 
 
-def tint_alpha_for(opacity_0_100, dark: bool) -> float:
-    """Slider value to tint strength for Frosted with blur.
-    Higher slider = denser tint = less desktop showing through."""
-    try:
-        o = max(0, min(100, int(opacity_0_100))) / 100
-    except (TypeError, ValueError):
-        o = DEFAULT_OPACITY / 100
-    base = 0.35 if dark else 0.45
-    return round(base + (0.92 - base) * o, 3)
-
-
-def clear_tint_alpha_for(opacity_0_100) -> float:
-    """The same for glass without blur, which needs more tint to keep text readable."""
-    return round(0.55 + (0.92 - 0.55) * (alpha_for(opacity_0_100) - MIN_ALPHA) / (1 - MIN_ALPHA), 3)
+def tint_alpha_for(opacity_0_100) -> float:
+    """Slider value to tint strength for Frosted's pane. Higher slider = denser tint = less
+    desktop showing through. MIN_TINT keeps text readable over any desktop."""
+    share = (alpha_for(opacity_0_100) - MIN_ALPHA) / (1 - MIN_ALPHA)
+    return round(MIN_TINT + (0.92 - MIN_TINT) * share, 3)
 
 
 def normalise_mode(mode) -> str:
@@ -280,7 +272,7 @@ class TkGlass:
         if blur:                               # black is what acrylic shows through
             pane = _bare_window(self.root, "#000000", 1.0, x, y, w, h)
         else:
-            pane = _bare_window(self.root, tint, clear_tint_alpha_for(self.opacity), x, y, w, h)
+            pane = _bare_window(self.root, tint, tint_alpha_for(self.opacity), x, y, w, h)
         pane.bind("<Button-1>", lambda _e: self.root.focus_force())     # a click on the glass
         self._pane, self.backdrop = pane, "acrylic" if blur else "clear"
         self._tint_pane()
@@ -292,9 +284,9 @@ class TkGlass:
         if self.backdrop == "acrylic":
             key = self._theme_key()
             _accent(_top_hwnd(self._pane), 4,
-                    _abgr(GLASS_TINTS[key], tint_alpha_for(self.opacity, key == "dark")))
+                    _abgr(GLASS_TINTS[key], tint_alpha_for(self.opacity)))
         elif self.backdrop == "clear":
-            self._pane.attributes("-alpha", clear_tint_alpha_for(self.opacity))
+            self._pane.attributes("-alpha", tint_alpha_for(self.opacity))
 
     def _frosted_on(self) -> bool:
         key = self._theme_key()

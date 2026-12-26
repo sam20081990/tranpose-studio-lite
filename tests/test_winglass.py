@@ -75,7 +75,21 @@ def test_glass_colours_are_used_by_nothing_else():
         assert wg.GLASS_KEYS[name] not in [str(v).lower() for v in palette.values()]
 
 
-def test_clear_glass_is_tinted_more_than_blurred_glass():
-    for o in (0, 50):
-        assert wg.clear_tint_alpha_for(o) > wg.tint_alpha_for(o, dark=True)
-    assert wg.clear_tint_alpha_for(100) == 0.92
+def test_text_on_the_glass_is_readable_over_any_desktop():
+    import theme
+
+    def rgb(colour):
+        return [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+
+    def luminance(colour):
+        parts = [v / 255 for v in colour]
+        parts = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in parts]
+        return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+
+    tint = wg.tint_alpha_for(0)                 # the most see-through setting
+    for name, palette in (("dark", theme.DARK), ("light", theme.LIGHT)):
+        for desktop in (0, 255):
+            glass = [tint * t + (1 - tint) * desktop for t in rgb(wg.GLASS_TINTS[name])]
+            for colour, least in [(palette["fg"], 4.5)] + [(v, 3) for v in theme.TITLE_ON_TINT[name].values()]:
+                a, b = sorted((luminance(glass), luminance(rgb(colour))), reverse=True)
+                assert (a + 0.05) / (b + 0.05) >= least, (name, desktop, colour)

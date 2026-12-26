@@ -6,7 +6,7 @@
 
 samples  makes recordings of the speech: a WebM cut off mid-file, an MP4 and an MP3.
 convert  has the app convert and transcribe each, and checks every result.
-looks    opens the app in every window look over a red and then a blue screen. What
+looks    opens the app in every window look over a white and then a black screen. What
          changes between the two pictures is what shows the desktop through it.
 APP is the installed exe, or: python app/main.py. Needs Pillow for looks.
 """
@@ -134,12 +134,12 @@ def looks(out_dir: Path, app: list[str]) -> int:
     def grab(h, name):
         box = client_box(h)
         shots = []
-        for colour in ("#ff2020", "#2020ff"):
+        for colour in ("#ffffff", "#000000"):
             desk.configure(bg=colour)
             wait(1.5)
             shots.append(ImageGrab.grab(include_layered_windows=True).convert("RGB"))
-        shots[0].save(out_dir / f"{name}-red.png")
-        shots[1].save(out_dir / f"{name}-blue.png")
+        shots[0].save(out_dir / f"{name}-over-white.png")
+        shots[1].save(out_dir / f"{name}-over-black.png")
         a, b = (s.crop(box) for s in shots)
         diff = ImageChops.difference(a, b)
         r, g, bl = diff.split()
