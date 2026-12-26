@@ -359,7 +359,7 @@ class ThemeManager:
 
     def set_window_bg_override(self, colour: Optional[str]) -> None:
         """Paint the window background with `colour` instead of the theme's
-        (Frosted glass uses pure black, which Windows turns into glass).
+        (Frosted glass uses a colour of its own, which it cuts out).
         None restores the theme's own window background."""
         if colour == self._window_bg_override:
             return

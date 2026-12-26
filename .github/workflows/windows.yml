@@ -29,7 +29,36 @@ jobs:
       - run: python -m pip install -q pillow tkinterdnd2==0.7.0
       - name: Turn on Windows' transparency effects
         run: Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize EnableTransparency 1 -Type DWord
+      - run: python tools/build_deps.py ffmpeg
+      - name: DIAG keys
+        run: |
+          @'
+          import tkinter as tk, ctypes, time
+          u=ctypes.windll.user32; r=tk.Tk(); r.geometry("300x200+50+50")
+          for s in ("<KeyPress>","<KeyRelease>"):
+              r.bind_all(s,lambda e,s=s:print(s,e.keysym,e.keycode,hex(e.state),flush=True))
+          r.update(); r.focus_force(); r.update(); time.sleep(.5)
+          def go(keys):
+              print("--",[hex(k) for k in keys])
+              for k in keys: u.keybd_event(k,u.MapVirtualKeyW(k,0),0,0); time.sleep(.05); r.update()
+              print("async",[bool(u.GetAsyncKeyState(k)&0x8000) for k in keys])
+              for k in keys[::-1]: u.keybd_event(k,u.MapVirtualKeyW(k,0),2,0); time.sleep(.05); r.update()
+          go([0x11,0x10,0x30]); go([0x11,0x10,0x39]); go([0x11,0x30])
+          '@ | Set-Content diag.py
+          python diag.py
       - run: python tools/test_windows_app.py looks shots -- python app/main.py
+      - name: DIAG pictures
+        if: always()
+        run: |
+          @'
+          import base64, glob, io
+          from PIL import Image
+          for f in sorted(glob.glob("shots/*-red.png")):
+              if "then" in f: continue
+              b=io.BytesIO(); Image.open(f).convert("RGB").save(b,"JPEG",quality=60)
+              print("PIC", f.replace("\\","/").split("/")[-1], base64.b64encode(b.getvalue()).decode())
+          '@ | Set-Content pics.py
+          python pics.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -56,6 +85,7 @@ jobs:
           $p = Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS' -Wait -PassThru
           if ($p.ExitCode) { throw "The installer ended with $($p.ExitCode)" }
           Get-Item "$env:ProgramFiles\TranPose Studio Lite\TranPose Studio Lite.exe",
+            "$env:ProgramFiles\TranPose Studio Lite\_internal\msvcp140.dll",
             "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\TranPose Studio Lite\*" | Format-Table Name, Length
 
       - name: Make a cut-off recording of real speech

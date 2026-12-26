@@ -68,7 +68,8 @@ class App:
         saved_theme = self.settings.get("theme")
         self.theme = ThemeManager(root, mode=saved_theme if saved_theme in ("light", "dark") else None)
         self.theme.subscribe(self._on_theme_changed)
-        self.glass = winglass.TkGlass(root, self.theme, log=lambda t: self.msg_queue.put(("log", t)))
+        self.glass = winglass.TkGlass(root, self.theme, log=lambda t: self.msg_queue.put(("log", t)),
+                                      on_force_solid=self._force_solid)
         self.license = None
         self._has_video = True
         self._has_audio = True
@@ -887,10 +888,13 @@ class App:
     # ------------------------------------------------- window look ----
     def _on_ctrl_key(self, event):
         if winglass.is_force_solid_key(event.keysym, event.keycode, event.state):
-            self._set_look("solid")
-            self._log("Window look set to Solid (Ctrl+Shift+0).")
+            self._force_solid()
             return "break"
         return None
+
+    def _force_solid(self):
+        self._set_look("solid")
+        self._log("Window look set to Solid (Ctrl+Shift+0).")
 
     def _set_look(self, mode: str | None = None, opacity: int | None = None):
         if mode is not None:

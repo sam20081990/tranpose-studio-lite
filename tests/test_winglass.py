@@ -67,3 +67,15 @@ def test_tk_glass_survives_a_broken_root():
             raise RuntimeError("no display")
     g = wg.TkGlass(Broken(), FakeTheme(), log=lambda t: None)
     assert g.apply("fade", 30) == "fade"
+
+
+def test_glass_colours_are_used_by_nothing_else():
+    import theme
+    for name, palette in (("dark", theme.DARK), ("light", theme.LIGHT)):
+        assert wg.GLASS_KEYS[name] not in [str(v).lower() for v in palette.values()]
+
+
+def test_clear_glass_is_tinted_more_than_blurred_glass():
+    for o in (0, 50):
+        assert wg.clear_tint_alpha_for(o) > wg.tint_alpha_for(o, dark=True)
+    assert wg.clear_tint_alpha_for(100) == 0.92

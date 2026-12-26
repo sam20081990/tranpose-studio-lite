@@ -164,7 +164,7 @@ def looks(out_dir: Path, app: list[str]) -> int:
                 wait(1)
                 box = client_box(h)
                 click(box[0] + 150, box[1] - 12)            # its title bar, to make it active
-                wait(1)
+                wait(1 if mode != "frosted" else 5)         # Frosted needs time to test for blur
                 name = f"{theme}-{mode}"
                 share, edge = grab(h, name)
                 if mode == "solid":
@@ -177,6 +177,7 @@ def looks(out_dir: Path, app: list[str]) -> int:
                 if mode != "solid":
                     for vk in (0x11, 0x10, 0x30):
                         user32.keybd_event(vk, 0, 0, 0)
+                    wait(0.15)
                     for vk in (0x30, 0x10, 0x11):
                         user32.keybd_event(vk, 0, 2, 0)
                     share, _ = grab(h, f"{name}-then-ctrl-shift-0")
@@ -189,6 +190,7 @@ def looks(out_dir: Path, app: list[str]) -> int:
 
 
 def main() -> int:
+    sys.stdout.reconfigure(encoding="utf-8")
     args, app = sys.argv[1:], []
     if "--" in args:
         i = args.index("--")
