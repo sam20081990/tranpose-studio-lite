@@ -2,15 +2,18 @@
 
 Same three choices as JobHunter 1.9 and CaptureX 1.2:
 
-  frosted  The window background is glass; the cards, text and buttons stay solid.
-           Tk can't draw half-transparent pixels, so this takes two windows. The app's
-           background colour is cut out of the main window (-transparentcolor), and a
-           second window, the pane, sits right behind it and shows through the holes.
-           The pane starts as a plain see-through tint, which works on every PC. If
-           Windows really draws its acrylic blur here (it draws a solid block instead
-           without a graphics card, in battery saver, or with transparency effects
-           off, while still reporting success), a blurred pane replaces it. The slider
-           sets how strongly the glass is tinted.
+  frosted  Dark theme on Windows 11 22H2 and later: Windows' own acrylic backdrop behind
+           the whole window. Tk's pixels carry no opacity, so Windows adds them to the
+           glass: black becomes pure glass, light text stays readable, and dark text
+           would vanish. The theme therefore uses light text on glass everywhere.
+           Light theme, and older Windows: two windows. The app's background colour is
+           cut out of the main window (-transparentcolor), and a second window, the
+           pane, sits right behind it and shows through the holes. The cards stay solid.
+           Without a graphics card, in battery saver, or with transparency effects off,
+           Windows draws a solid block instead of blur while still reporting success.
+           So a small test looks at the screen, and without blur the pane is a plain
+           see-through tint. The slider sets the pane's tint; Windows 11's own backdrop
+           has a fixed one.
   fade     The whole window, text included, turns see-through (Tk's -alpha, which is
            Windows' layered-window opacity, and also works on macOS). The slider stops
            at MIN_ALPHA so text stays readable.
@@ -133,6 +136,9 @@ if IS_WIN:  # pragma: no cover - exercised on Windows only
     _user32 = ctypes.windll.user32
     _dwmapi = ctypes.windll.dwmapi
 
+    class _MARGINS(ctypes.Structure):
+        _fields_ = [("l", ctypes.c_int), ("r", ctypes.c_int), ("t", ctypes.c_int), ("b", ctypes.c_int)]
+
     class _ACCENTPOLICY(ctypes.Structure):
         _fields_ = [("AccentState", ctypes.c_int), ("AccentFlags", ctypes.c_int),
                     ("GradientColor", ctypes.c_uint), ("AnimationId", ctypes.c_int)]
@@ -160,6 +166,12 @@ if IS_WIN:  # pragma: no cover - exercised on Windows only
     def _dwm_int(hwnd, attr, value) -> int:
         v = ctypes.c_int(value)
         return _dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), attr, ctypes.byref(v), ctypes.sizeof(v))
+
+    def _system_backdrop(hwnd, on: bool) -> bool:
+        """Windows 11's acrylic behind the whole window, title bar included."""
+        m = _MARGINS(-1, -1, -1, -1) if on else _MARGINS(0, 0, 0, 0)
+        _dwmapi.DwmExtendFrameIntoClientArea(wintypes.HWND(hwnd), ctypes.byref(m))
+        return _dwm_int(hwnd, 38, 3 if on else 1) == 0           # DWMSBT_TRANSIENTWINDOW or DWMSBT_NONE
 
     def _accent(hwnd, state, color_abgr=0) -> bool:
         pol = _ACCENTPOLICY(state, 2, color_abgr, 0)
@@ -207,7 +219,7 @@ class TkGlass:
     """Applies a look to one Tk root window.
 
     theme           the app's ThemeManager; frosted asks it to paint the window background
-                    in the cut-out colour via theme.set_window_bg_override().
+                    in the glass colour via theme.set_window_bg_override().
     log             callable for plain-language notes.
     on_force_solid  called when Ctrl+Shift+0 is held while the window is see-through.
     """
@@ -220,7 +232,7 @@ class TkGlass:
         self.requested = DEFAULT_MODE
         self.mode = DEFAULT_MODE              # what is showing now
         self.opacity = DEFAULT_OPACITY
-        self.backdrop = ""                    # "clear", "acrylic" or ""
+        self.backdrop = ""                    # "system", "clear", "acrylic" or ""
         self.notice = ""
         self._pane = None                     # the window behind the main one
         self._blur_test = ()                  # windows of a running blur test
@@ -281,7 +293,7 @@ class TkGlass:
             key = self._theme_key()
             _accent(_top_hwnd(self._pane), 4,
                     _abgr(GLASS_TINTS[key], tint_alpha_for(self.opacity, key == "dark")))
-        else:
+        elif self.backdrop == "clear":
             self._pane.attributes("-alpha", clear_tint_alpha_for(self.opacity))
 
     def _frosted_on(self) -> bool:
@@ -291,13 +303,12 @@ class TkGlass:
         except Exception:
             pass
         try:
-            self._set_bg_override(GLASS_KEYS[key])
-            self._new_pane(blur=False)
-            self.root.attributes("-transparentcolor", GLASS_KEYS[key])
-            if not self._bound:
-                self._bound = True
-                for event in ("<Configure>", "<Map>", "<Unmap>", "<FocusIn>"):
-                    self.root.bind(event, self._sync_pane, add="+")
+            if key == "dark" and windows_build() >= 22621 and transparency_effects_on() \
+                    and _system_backdrop(_top_hwnd(self.root), True):
+                self.backdrop = "system"
+                self._set_bg_override("#000000", on_glass=True)
+            else:
+                self._use_pane()
             self._start_blur_test()
             return True
         except Exception as e:
@@ -305,11 +316,24 @@ class TkGlass:
             self.notice = "Windows refused frosted glass (" + str(e) + "), so the window fades instead."
             return False
 
+    def _use_pane(self) -> None:
+        key = GLASS_KEYS[self._theme_key()]
+        self._set_bg_override(key)
+        self._new_pane(blur=False)
+        self.root.attributes("-transparentcolor", key)
+        if not self._bound:
+            self._bound = True
+            for event in ("<Configure>", "<Map>", "<Unmap>", "<FocusIn>"):
+                self.root.bind(event, self._sync_pane, add="+")
+
     def _frosted_off(self) -> None:
         self._end_blur_test()
         if self.backdrop:
             try:
-                self.root.attributes("-transparentcolor", "")
+                if self.backdrop == "system":
+                    _system_backdrop(_top_hwnd(self.root), False)
+                else:
+                    self.root.attributes("-transparentcolor", "")
             except Exception:
                 pass
         if self._pane is not None:
@@ -360,6 +384,13 @@ class TkGlass:
             self._end_blur_test()
             if blurs and self.backdrop == "clear":
                 self._new_pane(blur=True)
+            elif not blurs and self.backdrop == "system":
+                self._busy = True              # the theme change below calls back into here
+                try:
+                    self._frosted_off()
+                    self._use_pane()
+                finally:
+                    self._busy = False
         except Exception:
             self._end_blur_test()
 
@@ -457,7 +488,7 @@ class TkGlass:
             self._frosted_off()
             self.apply()
 
-    def _set_bg_override(self, colour) -> None:
+    def _set_bg_override(self, colour, **kwargs) -> None:
         setter = getattr(self.theme, "set_window_bg_override", None)
         if setter:
-            setter(colour)
+            setter(colour, **kwargs)

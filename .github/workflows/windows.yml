@@ -54,6 +54,9 @@ jobs:
           git worktree add ../old cb90c44075e1ccffa8cc53338e5a1bb91aae648b
           Copy-Item bin\*.exe ..\old\bin
           python tools/test_windows_app.py looks shots-old -- python ../old/app/main.py
+          "import sys; sys.path.insert(0,'app'); import winglass; winglass._screen_pixel=lambda *a:(255,)*3; import main; main.main()" | Set-Content forced.py
+          python tools/test_windows_app.py looks shots-forced -- python forced.py
+          exit 0
       - name: DIAG pictures
         if: always()
         run: |
@@ -95,13 +98,13 @@ jobs:
             "$env:ProgramFiles\TranPose Studio Lite\_internal\msvcp140.dll",
             "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\TranPose Studio Lite\*" | Format-Table Name, Length
 
-      - name: Make a cut-off recording of real speech
+      - name: Make recordings of real speech (a cut-off WebM, an MP4 and an MP3)
         run: |
           Invoke-WebRequest https://raw.githubusercontent.com/openai/whisper/v20250625/tests/jfk.flac -OutFile jfk.flac
-          python tools/test_windows_app.py sample bin\ffmpeg.exe jfk.flac recording.webm
+          python tools/test_windows_app.py samples bin\ffmpeg.exe jfk.flac samples
 
-      - name: Convert it with the installed app
-        run: python tools/test_windows_app.py convert result bin\ffprobe.exe recording.webm -- "$env:ProgramFiles\TranPose Studio Lite\TranPose Studio Lite.exe"
+      - name: Convert them with the installed app
+        run: python tools/test_windows_app.py convert result bin\ffprobe.exe samples -- "$env:ProgramFiles\TranPose Studio Lite\TranPose Studio Lite.exe"
 
       - name: Unit tests
         if: always()

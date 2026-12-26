@@ -214,9 +214,8 @@ class App:
         self._update_toggle_buttons()
 
         # ---- card 1: input file -----------------------------------------
-        what = "a video or audio file" if edition.is_pro() else "a WebM recording"
-        outer, inner = self._make_card("1. Choose your video or audio file" if edition.is_pro()
-                                       else "1. Choose your WebM recording")
+        what = "a video or audio file"
+        outer, inner = self._make_card("1. Choose your video or audio file")
         drop_text = f"Drag & drop {what} here\n(or click Browse)" if _HAS_DND \
             else f"Click Browse to choose {what}\n(install tkinterdnd2 for drag & drop)"
         self.drop_label = tk.Label(inner, text=drop_text, height=4, bd=0,
@@ -319,8 +318,7 @@ class App:
                                           values=DEVICE_CHOICES, width=18)
         self.device_combo.grid(row=0, column=3, sticky="w", padx=(8, 0))
         ttk.Label(trans_sub, text="Language:", style="CardMuted.TLabel").grid(row=1, column=0, sticky="w", pady=(6, 0))
-        self.language = tk.StringVar(
-            value="English" if edition.can_choose_language(self._gate()) else edition.AUTO_DETECT_LANGUAGE)
+        self.language = tk.StringVar(value=edition.LITE_LANGUAGE)
         self.language_combo = ttk.Combobox(trans_sub, textvariable=self.language, state="readonly",
                                             values=list(transcriber.LANGUAGES.keys()), width=22)
         self.language_combo.grid(row=1, column=1, columnspan=3, sticky="w", padx=(8, 0), pady=(6, 0))
@@ -463,16 +461,6 @@ class App:
         self._set_input(path)
 
     def _browse_file(self):
-        if not edition.is_pro(self._gate()):
-            path = filedialog.askopenfilename(filetypes=[
-                ("WebM recordings", "*.webm"),
-                ("Other video and audio files (Pro)", "*.mp4 *.mkv *.mov *.avi *.flv *.wmv *.m4v *.ts "
-                                                      "*.mp3 *.wav *.m4a *.aac *.flac *.ogg *.opus *.wma"),
-                ("All files", "*.*"),
-            ])
-            if path:
-                self._set_input(path)
-            return
         path = filedialog.askopenfilename(filetypes=[
             ("Media files", "*.webm *.mp4 *.mkv *.mov *.avi *.flv *.wmv *.m4v *.ts "
                              "*.mp3 *.wav *.m4a *.aac *.flac *.ogg *.opus *.wma"),
@@ -484,8 +472,8 @@ class App:
             self._set_input(path)
 
     def _set_input(self, path: str):
-        if Path(path).suffix.lower() not in edition.input_extensions(self._gate()):
-            self._offer_pro("input")
+        if Path(path).suffix.lower() not in edition.input_extensions():
+            messagebox.showerror(APP_TITLE, f"{Path(path).name} isn't a video or audio file this app can open.")
             return
         self.input_path = path
         self.file_label.config(text=Path(path).name)
@@ -796,8 +784,8 @@ class App:
         return {
             "video": "Video track in the output. Lite keeps video and sound together (audio-only output is in Pro).",
             "audio": "Audio track in the output as AAC. Turn both tiles off to make only a transcript.",
-            "help": ("Lite transcribes on the CPU with the tiny and base models and detects the language "
-                     "by itself. Larger models, NPU/GPU speed and choosing the language are in Pro."),
+            "help": ("Lite makes English transcripts on the CPU with the tiny and base models. Larger models, "
+                     "NPU/GPU speed, Auto-detect and other languages are in Pro."),
         }
 
     def _refresh_gating(self):
@@ -820,9 +808,9 @@ class App:
         if edition.can_choose_language(g):
             self.language_combo.configure(values=langs)
         else:
-            self.language_combo.configure(values=[l if l == edition.AUTO_DETECT_LANGUAGE else l + edition.LOCK_SUFFIX
+            self.language_combo.configure(values=[l if l == edition.LITE_LANGUAGE else l + edition.LOCK_SUFFIX
                                                   for l in langs])
-            self.language.set(edition.AUTO_DETECT_LANGUAGE)
+            self.language.set(edition.LITE_LANGUAGE)
         # Anything now out of reach goes back to what this edition allows.
         if self._val(self.audio_mode) not in edition.audio_modes(g):
             self.audio_mode.set("aac_hq")
@@ -912,7 +900,7 @@ class App:
 
     @staticmethod
     def _look_hint(shown: str) -> str:
-        return {"frosted": "The window background is frosted glass. Cards and text stay solid.",
+        return {"frosted": "The desktop shows through the glass behind the text.",
                 "fade": "The whole window fades. The slider stops where text is still readable.",
                 "solid": "A normal window."}.get(shown, "")
 

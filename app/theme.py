@@ -162,6 +162,21 @@ DARK = {
     "secondary_border": "#5a5480",
 }
 
+# On Windows' own frosted glass every colour is added to the glass behind it, so dark text
+# can't be drawn and bright fills wash out. Buttons become a faint fill, a bright edge and
+# white text, like the tiles.
+ON_GLASS = {
+    "on_glass": True,
+    "accent_grad_top": "#003a45",
+    "accent_grad_bottom": "#002630",
+    "accent_border": "#00e5ff",
+    "danger_grad_top": "#451020",
+    "danger_grad_bottom": "#300a16",
+    "danger_border": "#ff3d77",
+    "secondary_grad_top": "#2a2740",
+    "secondary_grad_bottom": "#13111d",
+}
+
 # NOTE on dark-mode text contrast: DARK["fg_muted"] and DARK["input_border"]
 # / DARK["track"] were brightened relative to the earlier version — those
 # were the specific tokens driving "hard to read in dark mode" text
@@ -346,6 +361,7 @@ class ThemeManager:
         # everywhere, not just Windows.
         self.style.theme_use("clam")
         self._on_change: list[Callable[[dict], None]] = []
+        self._on_glass = False
         self._window_bg_override: Optional[str] = None   # set by winglass for Frosted glass
         self.mode = mode or detect_windows_theme()
         self.colors = LIGHT if self.mode == "light" else DARK
@@ -357,12 +373,14 @@ class ThemeManager:
         themselves too."""
         self._on_change.append(callback)
 
-    def set_window_bg_override(self, colour: Optional[str]) -> None:
+    def set_window_bg_override(self, colour: Optional[str], on_glass: bool = False) -> None:
         """Paint the window background with `colour` instead of the theme's
         (Frosted glass uses a colour of its own, which it cuts out).
-        None restores the theme's own window background."""
-        if colour == self._window_bg_override:
+        None restores the theme's own window background. on_glass: the whole
+        window is on Windows' own glass, which needs the ON_GLASS colours."""
+        if (colour, on_glass) == (self._window_bg_override, self._on_glass):
             return
+        self._on_glass = on_glass
         self._window_bg_override = colour
         self.apply(self.mode)
 
@@ -374,6 +392,8 @@ class ThemeManager:
         c = dict(LIGHT if mode == "light" else DARK)
         if self._window_bg_override:
             c["window_bg"] = self._window_bg_override
+        if self._on_glass:
+            c.update(ON_GLASS)
         self.colors = c
         s = self.style
         root = self.root
@@ -557,7 +577,7 @@ class AeroButton(tk.Canvas):
         elif self._hover:
             top, bottom = _lighten(top, 0.12), _lighten(bottom, 0.08)
 
-        text_fg = readable_text_color(_lerp_color(top, bottom, 0.55))
+        text_fg = "#ffffff" if c.get("on_glass") else readable_text_color(_lerp_color(top, bottom, 0.55))
         if self._tk_state == "disabled":
             text_fg = _lerp_color(text_fg, bottom, 0.35)
         return top, bottom, border, text_fg
@@ -675,7 +695,10 @@ class StatusChip(tk.Canvas):
         _, _, label = self.STATES[self._state]
         bg = self._resolve_bg()
         r = h / 2
-        if bg:
+        if bg and self.colors.get("on_glass"):
+            _round_rect(self, 2, 1, w - 2, h - 1, r, fill=_darken(bg, 0.8), outline=bg)
+            self.create_text(w / 2, h / 2, text=label, fill="#ffffff", font=("Segoe UI Semibold", 8))
+        elif bg:
             _round_rect(self, 2, 1, w - 2, h - 1, r, fill=bg, outline="")
             self.create_text(w / 2, h / 2, text=label, fill=readable_text_color(bg),
                               font=("Segoe UI Semibold", 8))
@@ -739,7 +762,7 @@ class RainbowProgressBar(tk.Canvas):
 
     def _hue_color(self, x: float, w: float) -> str:
         hue = ((x / max(w, 1)) * 0.85 + self._hue_offset) % 1.0
-        rr, gg, bb = colorsys.hsv_to_rgb(hue, 0.75, 1.0)
+        rr, gg, bb = colorsys.hsv_to_rgb(hue, 0.75, 0.35 if self.colors.get("on_glass") else 1.0)
         return _rgb_to_hex(rr * 255, gg * 255, bb * 255)
 
     def _draw(self):
@@ -761,7 +784,7 @@ class RainbowProgressBar(tk.Canvas):
         if fill_w >= 1:
             if self._active:
                 lead_hue = self._hue_offset % 1.0
-                rr, gg, bb = colorsys.hsv_to_rgb(lead_hue, 0.75, 1.0)
+                rr, gg, bb = colorsys.hsv_to_rgb(lead_hue, 0.75, 0.35 if self.colors.get("on_glass") else 1.0)
                 lead_color = _rgb_to_hex(rr * 255, gg * 255, bb * 255)
                 _round_rect(self, 0, 0, fill_w, h, r, fill=lead_color, outline="")
 
@@ -783,14 +806,17 @@ class RainbowProgressBar(tk.Canvas):
                     mid_color = self._hue_color(mid_x, w)
             else:
                 color = c["success"] if self._pct >= 100 else c["accent"]
+                if c.get("on_glass"):
+                    color = _darken(color, 0.75)
                 _round_rect(self, 0, 0, fill_w, h, r, fill=color, outline="")
                 if fill_w >= mid_x:
                     mid_color = color
 
         label = f"{int(round(self._pct))}%"
         font_size = max(8, int(h * 0.5))
-        self.create_text(mid_x, h / 2, text=label, fill=readable_text_color(mid_color),
-                          font=("Segoe UI Semibold", font_size))
+        self.create_text(mid_x, h / 2, text=label,
+                         fill="#ffffff" if self.colors.get("on_glass") else readable_text_color(mid_color),
+                         font=("Segoe UI Semibold", font_size))
 
     def _round_rect(self, x1, y1, x2, y2, r, **kwargs):
         return _round_rect(self, x1, y1, x2, y2, r, **kwargs)

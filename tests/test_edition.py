@@ -6,7 +6,7 @@ from edition import LITE, PRO, Job, check_job
 
 def job(**kw):
     base = dict(input_path="rec.webm", do_video=True, do_audio=True, do_transcript=True,
-                audio_mode="aac_hq", model_size="base", device="cpu", language=ed.AUTO_DETECT_LANGUAGE)
+                audio_mode="aac_hq", model_size="base", device="cpu", language="English")
     base.update(kw)
     return Job(**base)
 
@@ -24,8 +24,6 @@ def test_lite_tiny_model_allowed():
 
 
 @pytest.mark.parametrize("kw,feature", [
-    (dict(input_path="clip.mp4"), "input"),
-    (dict(input_path="song.mp3"), "input"),
     (dict(audio_mode="flac"), "audio_mode"),
     (dict(audio_mode="copy"), "audio_mode"),
     (dict(do_video=False), "split"),
@@ -35,7 +33,8 @@ def test_lite_tiny_model_allowed():
     (dict(device="auto"), "device"),
     (dict(device="npu"), "device"),
     (dict(device="nvidia-gpu"), "device"),
-    (dict(language="English"), "language"),
+    (dict(language="Auto-detect"), "language"),
+    (dict(language="Bahasa Indonesia"), "language"),
 ])
 def test_lite_locks_pro_features(kw, feature):
     c = check_job(job(**kw), LITE)
@@ -53,11 +52,13 @@ def test_lite_audio_settings_ignored_when_not_encoding_audio():
 
 
 def test_lite_transcript_settings_ignored_when_no_transcript():
-    assert check_job(job(do_transcript=False, model_size="large-v3", device="npu", language="English"), LITE).ok
+    assert check_job(job(do_transcript=False, model_size="large-v3", device="npu", language="Spanish"), LITE).ok
 
 
-def test_uppercase_extension_accepted():
-    assert check_job(job(input_path="REC.WEBM"), LITE).ok
+@pytest.mark.parametrize("ext", ed.input_extensions())
+def test_lite_opens_every_file_type(ext):
+    audio_only = ext in ed.INPUT_AUDIO_EXTENSIONS
+    assert check_job(job(input_path="FILE" + ext.upper(), do_video=not audio_only, has_video=not audio_only), LITE).ok
 
 
 @pytest.mark.parametrize("kw", [dict(input_path="a.mkv"), dict(audio_mode="flac"), dict(do_video=False),
@@ -75,10 +76,10 @@ def test_lists_match_original_app():
     assert ed.devices(LITE) == ["cpu"] and ed.default_device(LITE) == "cpu" and ed.default_device(PRO) == "auto"
 
 
-def test_pro_input_list_covers_original_browse_filter():
+def test_input_list_covers_original_browse_filter():
     original = ("*.webm *.mp4 *.mkv *.mov *.avi *.flv *.wmv *.m4v *.ts "
                 "*.mp3 *.wav *.m4a *.aac *.flac *.ogg *.opus *.wma").split()
-    exts = set(ed.input_extensions(PRO))
+    exts = set(ed.input_extensions())
     for pat in original:
         assert pat[1:] in exts
 
@@ -98,3 +99,4 @@ def test_language_constant_matches_transcriber():
     import transcriber
     assert ed.AUTO_DETECT_LANGUAGE in transcriber.LANGUAGES
     assert transcriber.LANGUAGES[ed.AUTO_DETECT_LANGUAGE] is None
+    assert transcriber.LANGUAGES[ed.LITE_LANGUAGE] == "en"

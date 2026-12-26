@@ -1,11 +1,11 @@
 """Tries the real app on Windows, the way a person would. Used by .github/workflows/windows.yml.
 
-    python tools/test_windows_app.py sample  FFMPEG SPEECH.flac OUT.webm
-    python tools/test_windows_app.py convert OUT_DIR FFPROBE RECORDING.webm -- APP...
+    python tools/test_windows_app.py samples FFMPEG SPEECH.flac OUT_DIR
+    python tools/test_windows_app.py convert OUT_DIR FFPROBE SAMPLES_DIR -- APP...
     python tools/test_windows_app.py looks   OUT_DIR -- APP...
 
-sample   makes a browser-style WebM recording of the speech and cuts it off mid-file.
-convert  has the app turn it into an MP4 and a transcript, and checks both.
+samples  makes recordings of the speech: a WebM cut off mid-file, an MP4 and an MP3.
+convert  has the app convert and transcribe each, and checks every result.
 looks    opens the app in every window look over a red and then a blue screen. What
          changes between the two pictures is what shows the desktop through it.
 APP is the installed exe, or: python app/main.py. Needs Pillow for looks.
@@ -25,45 +25,59 @@ SPOKEN = ("and so my fellow americans ask not what your country can do for you "
           "ask what you can do for your country")
 
 
-def sample(ffmpeg: str, speech: str, out: str) -> int:
+def samples(ffmpeg: str, speech: str, out: Path) -> int:
+    out.mkdir(parents=True, exist_ok=True)
+
+    def run(*args):
+        return subprocess.run([ffmpeg, "-y", "-v", "error", *args], capture_output=True, check=True).stdout
+
+    picture = ("-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25")
     # Written to a pipe, like a browser does, so the file never gets a length or an index.
     # The speech is followed by silence, and the cut lands in the silence.
-    data = subprocess.run(
-        [ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25", "-i", speech,
-         "-af", "apad", "-t", "20", "-c:v", "libvpx", "-b:v", "600k", "-deadline", "realtime",
-         "-c:a", "libopus", "-b:a", "96k", "-f", "webm", "pipe:1"], capture_output=True, check=True).stdout
-    Path(out).write_bytes(data[:int(len(data) * 0.8)])
-    print(f"Made {out}: {len(data)} bytes, cut to 80%")
+    data = run(*picture, "-i", speech, "-af", "apad", "-t", "20", "-c:v", "libvpx", "-b:v", "600k",
+               "-deadline", "realtime", "-c:a", "libopus", "-b:a", "96k", "-f", "webm", "pipe:1")
+    (out / "cut-off.webm").write_bytes(data[:int(len(data) * 0.8)])
+    run(*picture, "-i", speech, "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+        str(out / "video.mp4"))
+    run("-i", speech, "-c:a", "libmp3lame", str(out / "sound.mp3"))
     return 0
 
 
-def convert(out_dir: Path, ffprobe: str, recording: str, app: list[str]) -> int:
+def convert(out_dir: Path, ffprobe: str, samples_dir: Path, app: list[str]) -> int:
+    failed = [f.name for f in sorted(samples_dir.iterdir())
+              if not convert_one(out_dir / f.suffix[1:], ffprobe, f, app)]
+    print("\nConvert:", f"FAILED for {', '.join(failed)}" if failed else "PASSED")
+    return 1 if failed else 0
+
+
+def convert_one(out_dir: Path, ffprobe: str, recording: Path, app: list[str]) -> bool:
+    print(f"\n==== {recording.name}")
     out_dir.mkdir(parents=True, exist_ok=True)
-    rc = subprocess.run([*app, "--self-test", recording, str(out_dir)], timeout=600).returncode
+    rc = subprocess.run([*app, "--self-test", str(recording), str(out_dir)], timeout=600).returncode
     log = out_dir / "self-test.log"
     print(log.read_text(encoding="utf-8") if log.exists() else "The app wrote no self-test.log")
-    ok = rc == 0
     print("exit code", rc)
-    for f in sorted(out_dir.iterdir()):
-        print(f"  {f.name}  {f.stat().st_size}")
-    mp4s, texts = list(out_dir.glob("*.mp4")), list(out_dir.glob("*.txt"))
-    if not mp4s or not texts or not list(out_dir.glob("*.srt")):
-        print("FAILED: the MP4, .txt or .srt is missing")
-        return 1
+    ok = rc == 0
+    is_sound = recording.suffix == ".mp3"
+    media = list(out_dir.glob("*.m4a" if is_sound else "*.mp4"))
+    texts = list(out_dir.glob("*.txt"))
+    if not media or not texts or not list(out_dir.glob("*.srt")):
+        print("FAILED: a result is missing. There is only:", [f.name for f in out_dir.iterdir()])
+        return False
     info = json.loads(subprocess.run([ffprobe, "-v", "error", "-show_format", "-show_streams", "-of", "json",
-                                      str(mp4s[0])], capture_output=True, text=True, check=True).stdout)
+                                      str(media[0])], capture_output=True, text=True, check=True).stdout)
     codecs = sorted(s["codec_name"] for s in info["streams"])
     length = float(info["format"]["duration"])
-    print("MP4:", codecs, f"{length:.1f} s")
-    if codecs != ["aac", "h264"] or not 12 < length < 20:
-        print("FAILED: the MP4 is not as expected")
+    print(f"{media[0].name}: {codecs} {length:.1f} s")
+    if codecs != (["aac"] if is_sound else ["aac", "h264"]) or not 10.5 < length < 20:
+        print("FAILED: the converted file is not as expected")
         ok = False
     heard = " ".join(re.sub(r"[^a-z ]", " ", texts[0].read_text(encoding="utf-8").lower()).split())
     print("Transcript:", heard)
     if heard != SPOKEN:
         print("FAILED: the transcript differs from:", SPOKEN)
         ok = False
-    return 0 if ok else 1
+    return ok
 
 
 # ---------------------------------------------------------------- window looks
@@ -195,10 +209,10 @@ def main() -> int:
     if "--" in args:
         i = args.index("--")
         args, app = args[:i], args[i + 1:]
-    if len(args) == 4 and args[0] == "sample":
-        return sample(*args[1:])
+    if len(args) == 4 and args[0] == "samples":
+        return samples(args[1], args[2], Path(args[3]))
     if len(args) == 4 and args[0] == "convert" and app:
-        return convert(Path(args[1]).resolve(), args[2], str(Path(args[3]).resolve()), app)
+        return convert(Path(args[1]).resolve(), args[2], Path(args[3]).resolve(), app)
     if len(args) == 2 and args[0] == "looks" and app:
         return looks(Path(args[1]), app)
     print(__doc__)

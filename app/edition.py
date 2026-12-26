@@ -3,14 +3,15 @@ edition.py
 ----------
 TranPose Studio comes in two editions built from this one codebase:
 
-  * Lite (free)  - repair .webm into a seekable .mp4 with AAC audio, and
-                   make transcripts with the tiny and base Whisper models
-                   on the CPU, with the spoken language auto-detected.
-  * Pro  (paid)  - everything in Lite, plus: every other video and audio
-                   input format, FLAC and copy-original audio, audio-only
-                   and silent output, the small / medium / large-v2 /
+  * Lite (free)  - open every video and audio format, repair or convert it
+                   into a seekable .mp4 (or .m4a for audio files) with AAC
+                   audio, and make English transcripts with the tiny and
+                   base Whisper models on the CPU.
+  * Pro  (paid)  - everything in Lite, plus: FLAC and copy-original audio,
+                   audio-only and silent output, the small / medium / large-v2 /
                    large-v3 models, NPU / NVIDIA GPU / Intel GPU
-                   acceleration, and choosing the transcript language.
+                   acceleration, and transcripts in other languages, with
+                   auto-detection.
 
 The edition is fixed when the app is built (tools/build.py writes a
 small flag file next to this one). Lite shows the Pro options too, but locked, with a
@@ -23,7 +24,6 @@ any machine (see tests/test_edition.py).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Optional
 
 LITE = "lite"
@@ -51,9 +51,8 @@ def badge(edition: Optional[str] = None) -> str:
 # ---------------------------------------------------------------- features
 # Every choice the app offers, and which ones Lite may use.
 
-LITE_INPUT_EXTENSIONS = [".webm"]
-PRO_INPUT_VIDEO_EXTENSIONS = [".webm", ".mp4", ".mkv", ".mov", ".avi", ".flv", ".wmv", ".m4v", ".ts"]
-PRO_INPUT_AUDIO_EXTENSIONS = [".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".wma"]
+INPUT_VIDEO_EXTENSIONS = [".webm", ".mp4", ".mkv", ".mov", ".avi", ".flv", ".wmv", ".m4v", ".ts"]
+INPUT_AUDIO_EXTENSIONS = [".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".wma"]
 
 ALL_AUDIO_MODES = ["aac_hq", "flac", "copy"]
 LITE_AUDIO_MODES = ["aac_hq"]
@@ -65,12 +64,12 @@ ALL_DEVICES = ["auto", "npu", "intel-gpu", "nvidia-gpu", "cpu"]
 LITE_DEVICES = ["cpu"]
 
 AUTO_DETECT_LANGUAGE = "Auto-detect"
+LITE_LANGUAGE = "English"          # the only transcript language in Lite
 
 
-def input_extensions(edition: Optional[str] = None) -> list[str]:
-    if is_pro(edition):
-        return PRO_INPUT_VIDEO_EXTENSIONS + PRO_INPUT_AUDIO_EXTENSIONS
-    return list(LITE_INPUT_EXTENSIONS)
+def input_extensions() -> list[str]:
+    """What the app opens: the same in both editions."""
+    return INPUT_VIDEO_EXTENSIONS + INPUT_AUDIO_EXTENSIONS
 
 
 def audio_modes(edition: Optional[str] = None) -> list[str]:
@@ -101,12 +100,11 @@ def can_split_video_and_audio(edition: Optional[str] = None) -> bool:
 
 # What a locked choice is called in the "Get Pro" message.
 FEATURE_TEXT = {
-    "input": "opening MP4, MKV, MOV, AVI and other video files, and audio files like MP3 and WAV",
     "audio_mode": "FLAC (lossless) and copy-original audio",
     "split": "audio-only and silent output",
     "model": "the small, medium, large-v2 and large-v3 transcript models",
     "device": "NPU, NVIDIA GPU and Intel GPU acceleration",
-    "language": "choosing the transcript language",
+    "language": "transcripts in other languages, and detecting the language by itself",
 }
 
 LOCK_SUFFIX = "  \U0001F512 Pro"   # shown after a locked choice in Lite's dropdowns
@@ -133,7 +131,7 @@ class Job:
     audio_mode: str = "aac_hq"
     model_size: str = "base"
     device: str = "cpu"
-    language: str = AUTO_DETECT_LANGUAGE
+    language: str = LITE_LANGUAGE
     has_video: bool = True
     has_audio: bool = True
 
@@ -162,9 +160,6 @@ def check_job(job: Job, edition: Optional[str] = None) -> Check:
     c = Check()
     if is_pro(edition):
         return c
-    ext = Path(job.input_path).suffix.lower()
-    if ext not in input_extensions(edition):
-        c.locked.append("input")
     doing_media = job.do_video or job.do_audio
     if doing_media:
         wants_video = job.do_video and job.has_video
@@ -179,6 +174,6 @@ def check_job(job: Job, edition: Optional[str] = None) -> Check:
             c.locked.append("model")
         if job.device not in devices(edition):
             c.locked.append("device")
-        if job.language != AUTO_DETECT_LANGUAGE:
+        if job.language != LITE_LANGUAGE:
             c.locked.append("language")
     return c

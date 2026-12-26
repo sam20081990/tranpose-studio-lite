@@ -45,7 +45,7 @@ class FakeTheme:
     def __init__(self):
         self.override = None
 
-    def set_window_bg_override(self, c):
+    def set_window_bg_override(self, c, on_glass=False):
         self.override = c
 
 
