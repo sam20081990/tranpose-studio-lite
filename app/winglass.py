@@ -194,14 +194,10 @@ if IS_WIN:  # pragma: no cover - exercised on Windows only
         v = ctypes.c_int(value)
         return _dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), attr, ctypes.byref(v), ctypes.sizeof(v))
 
-    def _extend_frame(hwnd, on: bool) -> None:
-        """Makes Windows treat black in the window as see-through. Glass needs it."""
-        m = _MARGINS(-1, -1, -1, -1) if on else _MARGINS(0, 0, 0, 0)
-        _dwmapi.DwmExtendFrameIntoClientArea(wintypes.HWND(hwnd), ctypes.byref(m))
-
     def _system_backdrop(hwnd, on: bool) -> bool:
         """Windows 11's acrylic behind the whole window, title bar included."""
-        _extend_frame(hwnd, on)
+        m = _MARGINS(-1, -1, -1, -1) if on else _MARGINS(0, 0, 0, 0)
+        _dwmapi.DwmExtendFrameIntoClientArea(wintypes.HWND(hwnd), ctypes.byref(m))
         return _dwm_int(hwnd, 38, 3 if on else 1) == 0           # DWMSBT_TRANSIENTWINDOW or DWMSBT_NONE
 
     def _accent(hwnd, state, color_abgr=0) -> bool:
@@ -305,8 +301,6 @@ class TkGlass:
             pane = _bare_window(self.root, tint, tint_alpha_for(self.opacity), x, y, w, h)
         pane.bind("<Button-1>", lambda _e: self.root.focus_force())     # a click on the glass
         self._pane, self.backdrop = pane, "acrylic" if blur else "clear"
-        if blur:
-            _extend_frame(_top_hwnd(pane), True)
         _dwm_int(_top_hwnd(pane), 33, 2)       # round corners, like the main window's (Windows 11)
         self._tint_pane()
         self._sync_pane()

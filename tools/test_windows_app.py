@@ -159,12 +159,10 @@ def looks(out_dir: Path, app: list[str]) -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
     import winglass
 
-    def pane_pixel(extend):
+    def pane_pixel():
         desk.configure(bg="#ffffff")
         pane = winglass._bare_window(desk, "#000000", 1.0, 300, 300, 200, 200)
         hwnd = winglass._top_hwnd(pane)
-        if extend:
-            winglass._extend_frame(hwnd, True)
         winglass._accent(hwnd, 2, winglass._abgr("#000000", 0.3))
         winglass._place(pane, 0, 300, 300, 200, 200)
         wait(2)
@@ -180,10 +178,6 @@ def looks(out_dir: Path, app: list[str]) -> int:
             print("   FAILED:", text)
 
     print("Display adapters:", winglass._adapters(), "| can blur:", winglass.can_blur())
-    print("Pane over white, frame not extended:", pane_pixel(False))
-    pixel = pane_pixel(True)
-    print("Pane over white, frame extended:    ", pixel)
-    check(min(pixel) > 90, "the pane lets nothing through")
 
     for theme in ("dark", "light"):
         for mode in ("solid", "fade", "frosted"):
@@ -223,6 +217,9 @@ def looks(out_dir: Path, app: list[str]) -> int:
             finally:
                 subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
                 wait(1)
+    pixel = pane_pixel()                 # last, because it can bring other windows in front of desk
+    print("Pane over white:", pixel)
+    check(min(pixel) > 90, "the pane lets nothing through")
     print("\nLooks:", "PASSED" if not failures else f"{len(failures)} FAILED")
     return 1 if failures else 0
 
