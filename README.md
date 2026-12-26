@@ -27,10 +27,11 @@ or a subscription.
 
 ## Build it yourself (Windows)
 
-1. Install [Python 3.10 or newer](https://www.python.org/downloads/) and tick **Add python.exe to PATH**.
+1. Install 64-bit [Python 3.13](https://www.python.org/downloads/windows/) and tick **Add python.exe to PATH**.
+   Versions 3.11 to 3.14 work. Python 3.15 is too new: some of the packages don't support it yet.
 2. Download this repository and double-click `BUILD.bat`.
-3. The installer appears in `installer_output\`. The script downloads ffmpeg, the Whisper base model and
-   Inno Setup once.
+3. The installer appears in `installer_output\`. The script downloads ffmpeg and the Whisper base model
+   once. It uses your Inno Setup (6.3 or later) wherever it is installed, or downloads a private copy.
 
 On a Mac, run `./BUILD_macos.sh` instead. Run the tests with `python -m pytest`.
 

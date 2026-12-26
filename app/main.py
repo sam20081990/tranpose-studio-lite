@@ -37,6 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import converter  # noqa: E402
 import edition  # noqa: E402
 import paths  # noqa: E402
+import selftest  # noqa: E402
 import settings as app_settings  # noqa: E402
 import transcriber  # noqa: E402
 import winglass  # noqa: E402
@@ -956,6 +957,9 @@ def main():
     root.withdraw()  # build fully hidden, then reveal once the splash finishes
 
     app = App(root)
+
+    if len(sys.argv) == 4 and sys.argv[1] == selftest.FLAG:
+        sys.exit(selftest.run(root, app, sys.argv[2], sys.argv[3]))
 
     icon_path = paths.find_icon_png_for(edition.EDITION)
 

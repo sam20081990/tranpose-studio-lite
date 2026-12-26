@@ -8,148 +8,68 @@ REM  Each installer bakes in ffmpeg + a default Whisper model, so once
 REM  it's installed, the app needs NOTHING else: no Python, no ffmpeg,
 REM  no pip packages, no internet.
 REM
-REM  Run this ONCE, on Windows, with an internet connection. The build
-REM  machine needs Python (a normal dev tool) — the finished installer
-REM  does not.
+REM  The only thing you must install yourself is Python, 64-bit, version
+REM  3.11 to 3.14. ffmpeg, the Whisper model and Inno Setup are
+REM  downloaded the first time, so you need an internet connection.
+REM
+REM  Keep this file plain ASCII with CRLF line ends: cmd.exe misreads
+REM  anything else.
 REM =====================================================================
-setlocal enabledelayedexpansion
+setlocal enableextensions
 cd /d "%~dp0"
+if not exist tools\build_deps.py goto :not_unzipped
 
-REM --- Capture these into plain variable names up front. -----------------
-REM %ProgramFiles(x86)% contains a literal ")" — referencing it directly
-REM inside any "if ... ( ... )" block confuses cmd.exe's parenthesis
-REM matching and silently breaks that whole block. Capturing it here,
-REM before any block, and using %PF86% everywhere else avoids that trap
-REM entirely. (This was the actual bug that made step 6 below fail
-REM silently in the previous version of this script.)
-set "PF86=%ProgramFiles(x86)%"
-set "PF64=%ProgramFiles%"
-
-where python >nul 2>nul
-if errorlevel 1 (
-    echo.
-    echo Python was not found on PATH.
-    echo Install Python 3.10+ from https://www.python.org/downloads/
-    echo ^(tick "Add python.exe to PATH" during install^) then re-run this script.
-    echo.
-    pause
-    exit /b 1
-)
-
-echo === [1/6] Creating an isolated build environment ===
-python -m venv .buildenv
-call .buildenv\Scripts\activate.bat
-
-echo === [2/6] Installing build dependencies (one-time, build machine only) ===
-python -m pip install --upgrade pip >nul
-pip install pyinstaller faster-whisper tkinterdnd2 huggingface_hub
-
-echo === [3/6] Preparing ffmpeg ===
-if not exist bin mkdir bin
-
-REM Already have ffmpeg.exe + ffprobe.exe sitting in bin\? Use those and
-REM skip downloading entirely — this is the drop-in spot: put your own
-REM ffmpeg.exe and ffprobe.exe in the "bin" folder next to this script
-REM before running it, and this step becomes a no-op.
-set "HAVE_FFMPEG="
-if exist "bin\ffmpeg.exe" if exist "bin\ffprobe.exe" set "HAVE_FFMPEG=1"
-
-if defined HAVE_FFMPEG (
-    echo Found existing bin\ffmpeg.exe and bin\ffprobe.exe — using those, skipping download.
-) else (
-    echo No ffmpeg found in bin\ — downloading a static build...
-    if not exist ffmpeg_dl.zip (
-        curl -L -o ffmpeg_dl.zip https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip
+echo === [1/6] Checking Python ===
+REM 3.15 is too new: onnxruntime, which transcripts need, has no 3.15 version yet.
+REM "win-amd64" rules out 32-bit and ARM Python, which some packages don't support.
+REM Running the check also rules out the "python" that only opens the Microsoft Store.
+set "PYCHECK=import sys, sysconfig, tkinter, venv; sys.exit(not ((3, 11) <= sys.version_info[:2] <= (3, 14) and sysconfig.get_platform() == 'win-amd64'))"
+set "BASEPY="
+REM Only look for a Python that is already here; don't let "py" install one.
+set "PYTHON_MANAGER_AUTOMATIC_INSTALL=false"
+for %%P in ("python" "py -3.13" "py -3.14" "py -3.12" "py -3.11") do (
+    if not defined BASEPY (
+        %%~P -c "%PYCHECK%" >nul 2>nul <nul
+        if not errorlevel 1 set "BASEPY=%%~P"
     )
-    if not exist ffmpeg_extract (
-        powershell -NoProfile -Command "Expand-Archive -Force 'ffmpeg_dl.zip' 'ffmpeg_extract'"
-    )
-    for /f "delims=" %%i in ('dir /b /s ffmpeg_extract\ffmpeg.exe') do copy /y "%%i" bin\ffmpeg.exe >nul
-    for /f "delims=" %%i in ('dir /b /s ffmpeg_extract\ffprobe.exe') do copy /y "%%i" bin\ffprobe.exe >nul
 )
+if not defined BASEPY goto :no_python
+%BASEPY% --version
 
-if not exist bin\ffmpeg.exe (
-    echo.
-    echo Could not find or download ffmpeg.
-    echo Either place your own ffmpeg.exe + ffprobe.exe into the "bin" folder
-    echo next to this script, or download a "release essentials" build from
-    echo https://www.gyan.dev/ffmpeg/builds/ and put ffmpeg.exe + ffprobe.exe
-    echo there yourself, then re-run.
-    pause
-    exit /b 1
-)
+echo === [2/6] Preparing ffmpeg ===
+REM To use your own, put ffmpeg.exe and ffprobe.exe in the bin folder first.
+%BASEPY% tools\build_deps.py ffmpeg
+if errorlevel 1 goto :failed
 
-REM ffmpeg's own licence ships inside both apps (docs\LICENSES).
-if not exist docs\LICENSES mkdir docs\LICENSES
-if exist ffmpeg_extract (
-    for /f "delims=" %%i in ('dir /b /s ffmpeg_extract\LICENSE*') do copy /y "%%i" docs\LICENSES\FFmpeg-LICENSE.txt >nul
-)
-if not exist docs\LICENSES\FFmpeg-LICENSE.txt (
-    echo NOTE: ffmpeg's LICENSE file wasn't found. If you supplied your own ffmpeg,
-    echo       copy its licence to docs\LICENSES\FFmpeg-LICENSE.txt before selling.
-)
+echo === [3/6] Preparing Inno Setup ===
+%BASEPY% tools\build_deps.py inno
+if errorlevel 1 goto :failed
 
-echo === [4/6] Building TranPose Studio Lite (downloads the "base" model once, ~140MB) ===
-python tools\build.py --edition lite
-if not exist "dist\Lite\TranPose Studio Lite\TranPose Studio Lite.exe" (
-    echo.
-    echo The Lite build did not produce the expected app folder — scroll up for the error.
-    echo.
-    pause
-    exit /b 1
-)
+echo === [4/6] Installing the Python packages into .buildenv (this folder only) ===
+REM Reuse .buildenv from an earlier run only if its Python is a usable one.
+set "PY=%CD%\.buildenv\Scripts\python.exe"
+set "NEWENV="
+if not exist "%PY%" set "NEWENV=1"
+if not defined NEWENV "%PY%" -c "%PYCHECK%" >nul 2>nul
+if errorlevel 1 set "NEWENV=1"
+if defined NEWENV %BASEPY% -m venv --clear .buildenv
+if errorlevel 1 goto :failed
+"%PY%" -m pip install --upgrade pip
+if errorlevel 1 goto :no_packages
+"%PY%" -m pip install pyinstaller==6.22.3 -r requirements.txt
+if errorlevel 1 goto :no_packages
 
+echo === [5/6] Building TranPose Studio Lite (downloads the "base" model once, about 140 MB) ===
+"%PY%" tools\build.py --edition lite
+if errorlevel 1 goto :failed
+if not exist "dist\Lite\TranPose Studio Lite\TranPose Studio Lite.exe" goto :failed
 
-echo === [6/6] Building the Windows installer(s) (Inno Setup) ===
-set "ISCC="
-if exist "!PF86!\Inno Setup 6\ISCC.exe" set "ISCC=!PF86!\Inno Setup 6\ISCC.exe"
-if not defined ISCC if exist "!PF64!\Inno Setup 6\ISCC.exe" set "ISCC=!PF64!\Inno Setup 6\ISCC.exe"
-
-if not defined ISCC (
-    echo Inno Setup not found — downloading it ^(one-time, ~2MB^) ...
-    curl -L -o innosetup.exe https://jrsoftware.org/download.php/is.exe
-    if not exist innosetup.exe (
-        echo.
-        echo Could not download Inno Setup ^(no internet, or the URL changed^).
-        echo Install it manually from https://jrsoftware.org/isinfo.php and then run:
-        echo   "!PF86!\Inno Setup 6\ISCC.exe" /DEdition=Lite installer.iss
-        echo.
-        pause
-        exit /b 1
-    )
-    echo Installing Inno Setup silently ...
-    innosetup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
-    REM Give the installer a moment in case /VERYSILENT returns just
-    REM before the filesystem write is fully visible.
-    timeout /t 2 /nobreak >nul
-    if exist "!PF86!\Inno Setup 6\ISCC.exe" set "ISCC=!PF86!\Inno Setup 6\ISCC.exe"
-    if not defined ISCC if exist "!PF64!\Inno Setup 6\ISCC.exe" set "ISCC=!PF64!\Inno Setup 6\ISCC.exe"
-)
-
-if not defined ISCC (
-    echo.
-    echo Could not install Inno Setup automatically.
-    echo Install it manually from https://jrsoftware.org/isinfo.php and then run:
-    echo   "!PF86!\Inno Setup 6\ISCC.exe" /DEdition=Lite installer.iss
-    echo.
-    pause
-    exit /b 1
-)
-
-echo Using Inno Setup at: !ISCC!
-"!ISCC!" /DEdition=Lite installer.iss
-if errorlevel 1 (
-    echo.
-    echo ISCC.exe reported an error compiling the Lite installer — scroll up for details.
-    echo.
-    pause
-    exit /b 1
-)
+echo === [6/6] Making the Windows installer(s) ===
+"%PY%" tools\build_deps.py installer Lite
+if errorlevel 1 goto :failed
+if not exist "installer_output\TranPoseStudio-Lite-Setup-1.1.0.exe" goto :failed
 
 echo.
-set "OK=1"
-if not exist "installer_output\TranPoseStudio-Lite-Setup-1.1.0.exe" set "OK="
-if not defined OK goto :failed
 echo ================================================================
 echo   SUCCESS
 echo   Your Windows installer(s) are in installer_output\
@@ -162,7 +82,41 @@ echo ================================================================
 pause
 exit /b 0
 
+:not_unzipped
+echo.
+echo   STOPPED: some files are missing. Unzip the whole folder first
+echo   (right-click the zip, Extract All), then run BUILD.bat from there.
+echo.
+pause
+exit /b 1
+
+:no_python
+echo.
+echo   STOPPED: this build needs 64-bit Python, version 3.11 to 3.14.
+echo   Python 3.15 is too new: some packages don't support it yet.
+echo.
+echo   Install Python 3.13 with this command, then run BUILD.bat again
+echo   from a new window. It can sit next to the Python you have:
+echo.
+echo     winget install --id Python.Python.3.13 -e
+echo.
+echo   Or get it from https://www.python.org/downloads/windows/
+echo   ("Windows installer (64-bit)").
+echo.
+pause
+exit /b 1
+
+:no_packages
+echo.
+echo   STOPPED: a Python package could not be installed. The error is
+echo   above. Check your internet connection, then run BUILD.bat again.
+echo.
+pause
+exit /b 1
+
 :failed
-echo An installer build did not produce the expected file — scroll up for the ISCC error.
+echo.
+echo   STOPPED: the build did not finish. The error is just above.
+echo.
 pause
 exit /b 1

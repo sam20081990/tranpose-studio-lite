@@ -1,19 +1,11 @@
-# --- Core (required) ---
-# Drag & drop support in the GUI (optional but recommended)
-tkinterdnd2==0.4.2
-
-# --- Transcription: CPU / NVIDIA GPU backend (recommended default) ---
-faster-whisper==1.0.3
-
-# Needed only to auto-detect an NVIDIA CUDA GPU (skip if you don't have one)
-# torch==2.4.0
-
-# --- Transcription: Intel NPU backend (optional, experimental) ---
-# Uncomment these if you have an Intel Core Ultra / Copilot+ PC and want
-# to try real NPU acceleration. See README.md "NPU setup" section first —
-# the model also needs a one-time export step before this works.
-# optimum[openvino]==1.22.0
-# openvino==2024.4.0
-# openvino-genai==2024.4.0
-# librosa==0.10.2
-# transformers==4.44.2
+# What TranPose Studio runs on. BUILD.bat and BUILD_macos.sh install these too.
+# Exact versions, because a newer one can break the app: with av 19, faster-whisper 1.2.1
+# can't make any transcript. After changing a version, make a real transcript before
+# releasing. These need Python 3.11 to 3.14.
+faster-whisper==1.2.1
+av==18.1.1
+ctranslate2==4.9.5
+onnxruntime==1.32.0
+tokenizers==0.23.3
+huggingface_hub==2.8.0
+tkinterdnd2==0.7.0
