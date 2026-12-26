@@ -154,12 +154,36 @@ def looks(out_dir: Path, app: list[str]) -> int:
         mask.save(out_dir / f"{name}-see-through.png")
         return share, edge
 
+    # The blur needs a graphics card, but whether a pane lets anything through doesn't:
+    # the same pane with a plain tint (accent 2) in place of blur (accent 4), over white.
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
+    import winglass
+
+    def pane_pixel(extend):
+        desk.configure(bg="#ffffff")
+        pane = winglass._bare_window(desk, "#000000", 1.0, 300, 300, 200, 200)
+        hwnd = winglass._top_hwnd(pane)
+        if extend:
+            winglass._extend_frame(hwnd, True)
+        winglass._accent(hwnd, 2, winglass._abgr("#000000", 0.3))
+        winglass._place(pane, 0, 300, 300, 200, 200)
+        wait(2)
+        pixel = ImageGrab.grab(include_layered_windows=True).convert("RGB").getpixel((400, 400))
+        pane.destroy()
+        return pixel
+
     failures = []
 
     def check(ok, text):
         if not ok:
             failures.append(text)
             print("   FAILED:", text)
+
+    print("Display adapters:", winglass._adapters(), "| can blur:", winglass.can_blur())
+    print("Pane over white, frame not extended:", pane_pixel(False))
+    pixel = pane_pixel(True)
+    print("Pane over white, frame extended:    ", pixel)
+    check(min(pixel) > 90, "the pane lets nothing through")
 
     for theme in ("dark", "light"):
         for mode in ("solid", "fade", "frosted"):
@@ -178,7 +202,7 @@ def looks(out_dir: Path, app: list[str]) -> int:
                 wait(1)
                 box = client_box(h)
                 click(box[0] + 150, box[1] - 12)            # its title bar, to make it active
-                wait(1 if mode != "frosted" else 5)         # Frosted needs time to test for blur
+                wait(1 if mode != "frosted" else 5)         # so a look that changes late is caught
                 name = f"{theme}-{mode}"
                 share, edge = grab(h, name)
                 if mode == "solid":

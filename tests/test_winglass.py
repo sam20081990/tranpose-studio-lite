@@ -93,3 +93,11 @@ def test_text_on_the_glass_is_readable_over_any_desktop():
             for colour, least in [(palette["fg"], 4.5)] + [(v, 3) for v in theme.TITLE_ON_TINT[name].values()]:
                 a, b = sorted((luminance(glass), luminance(rgb(colour))), reverse=True)
                 assert (a + 0.05) / (b + 0.05) >= least, (name, desktop, colour)
+
+
+def test_real_graphics():
+    assert wg.real_graphics(["NVIDIA GeForce RTX 4070 Laptop GPU"])
+    assert wg.real_graphics(["Microsoft Basic Display Adapter", "Intel(R) Arc(TM) Graphics"])
+    assert not wg.real_graphics(["Microsoft Hyper-V Video"])
+    assert not wg.real_graphics(["Microsoft Basic Display Adapter", ""])
+    assert not wg.real_graphics([])

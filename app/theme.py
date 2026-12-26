@@ -448,6 +448,9 @@ class ThemeManager:
         s.configure("Horizontal.TScale", background=c["accent"], troughcolor=c["track"],
                      bordercolor=c["input_border"], lightcolor=c["accent"], darkcolor=c["accent"])
 
+        # Without these, 'clam' draws a white field, which hides the dark theme's light text.
+        s.configure("TEntry", fieldbackground=c["input_bg"], foreground=c["fg"], insertcolor=c["fg"],
+                     bordercolor=c["input_border"], lightcolor=c["input_bg"], darkcolor=c["input_bg"])
         s.configure("TCombobox", fieldbackground=c["input_bg"], background=c["input_bg"],
                      foreground=c["fg"], arrowcolor=c["fg_muted"], bordercolor=c["input_border"],
                      lightcolor=c["input_bg"], darkcolor=c["input_bg"])

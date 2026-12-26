@@ -11,9 +11,9 @@ Same three choices as JobHunter 1.9 and CaptureX 1.2:
            pane, sits right behind it and shows through the holes. The cards stay solid.
            Without a graphics card, in battery saver, or with transparency effects off,
            Windows draws a solid block instead of blur while still reporting success.
-           So a small test looks at the screen, and without blur the pane is a plain
-           see-through tint. The slider sets the pane's tint; Windows 11's own backdrop
-           has a fixed one.
+           can_blur() asks about those first, and the pane is then a plain see-through
+           tint. The look is chosen once and never changes by itself. The slider sets
+           the pane's tint; Windows 11's own backdrop has a fixed one.
   fade     The whole window, text included, turns see-through (Tk's -alpha, which is
            Windows' layered-window opacity, and also works on macOS). The slider stops
            at MIN_ALPHA so text stays readable.
@@ -47,7 +47,6 @@ GLASS_KEYS = {"dark": "#24262d", "light": "#dad8e0"}
 GLASS_TINTS = {"dark": "#0A0C14", "light": "#F2F0F8"}
 WATCH_MS = 40                 # how often the pane's place and Ctrl+Shift+0 are checked
 MIN_TINT = 0.62               # tests/test_winglass.py works out the text contrast this leaves
-BLUR_TEST_MS = 3500           # Windows can take seconds to fall back from blur to a block
 
 
 # ------------------------------------------------------------------ pure helpers
@@ -112,6 +111,22 @@ def transparency_effects_on() -> bool:
         return True
 
 
+def real_graphics(adapters) -> bool:
+    """Whether any of these display adapter names is a graphics card, not a stand-in."""
+    stand_ins = ("basic display", "basic render", "hyper-v", "remote display")
+    return any(name and not any(w in name.lower() for w in stand_ins) for name in adapters)
+
+
+def can_blur() -> bool:
+    """Whether Windows will really draw blur now."""
+    if not IS_WIN or not transparency_effects_on():
+        return False
+    try:
+        return real_graphics(_adapters()) and not _battery_saver_on()
+    except Exception:
+        return True
+
+
 def is_force_solid_key(keysym: str, keycode: int, state: int) -> bool:
     """Ctrl+Shift+0, whatever the keyboard layout reports for Shift+0."""
     ctrl = bool(state & 0x0004)
@@ -150,20 +165,43 @@ if IS_WIN:  # pragma: no cover - exercised on Windows only
     _user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
     _user32.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
     _user32.GetAsyncKeyState.restype = ctypes.c_short
-    _user32.GetDC.restype = wintypes.HDC
-    _user32.GetDC.argtypes = [wintypes.HWND]
-    _user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
-    ctypes.windll.gdi32.GetPixel.restype = wintypes.COLORREF
-    ctypes.windll.gdi32.GetPixel.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
+
+    class _DISPLAY_DEVICE(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("DeviceName", wintypes.WCHAR * 32),
+                    ("DeviceString", wintypes.WCHAR * 128), ("StateFlags", wintypes.DWORD),
+                    ("DeviceID", wintypes.WCHAR * 128), ("DeviceKey", wintypes.WCHAR * 128)]
+
+    class _POWER_STATUS(ctypes.Structure):
+        _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte),
+                    ("BatteryLifePercent", ctypes.c_ubyte), ("SystemStatusFlag", ctypes.c_ubyte),
+                    ("BatteryLifeTime", wintypes.DWORD), ("BatteryFullLifeTime", wintypes.DWORD)]
+
+    def _adapters() -> list[str]:
+        """Names of the display adapters that drive a screen."""
+        names, i, d = [], 0, _DISPLAY_DEVICE()
+        d.cb = ctypes.sizeof(d)
+        while _user32.EnumDisplayDevicesW(None, i, ctypes.byref(d), 0):
+            if d.StateFlags & 1:               # attached to the desktop
+                names.append(d.DeviceString)
+            i += 1
+        return names
+
+    def _battery_saver_on() -> bool:
+        p = _POWER_STATUS()
+        return bool(ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(p))) and p.SystemStatusFlag == 1
 
     def _dwm_int(hwnd, attr, value) -> int:
         v = ctypes.c_int(value)
         return _dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), attr, ctypes.byref(v), ctypes.sizeof(v))
 
-    def _system_backdrop(hwnd, on: bool) -> bool:
-        """Windows 11's acrylic behind the whole window, title bar included."""
+    def _extend_frame(hwnd, on: bool) -> None:
+        """Makes Windows treat black in the window as see-through. Glass needs it."""
         m = _MARGINS(-1, -1, -1, -1) if on else _MARGINS(0, 0, 0, 0)
         _dwmapi.DwmExtendFrameIntoClientArea(wintypes.HWND(hwnd), ctypes.byref(m))
+
+    def _system_backdrop(hwnd, on: bool) -> bool:
+        """Windows 11's acrylic behind the whole window, title bar included."""
+        _extend_frame(hwnd, on)
         return _dwm_int(hwnd, 38, 3 if on else 1) == 0           # DWMSBT_TRANSIENTWINDOW or DWMSBT_NONE
 
     def _accent(hwnd, state, color_abgr=0) -> bool:
@@ -173,14 +211,6 @@ if IS_WIN:  # pragma: no cover - exercised on Windows only
 
     def _top_hwnd(widget) -> int:
         return int(_user32.GetAncestor(widget.winfo_id(), 2) or 0)        # GA_ROOT
-
-    def _screen_pixel(x, y) -> tuple[int, int, int]:
-        dc = _user32.GetDC(None)
-        try:
-            c = ctypes.windll.gdi32.GetPixel(dc, x, y)
-        finally:
-            _user32.ReleaseDC(None, dc)
-        return c & 255, (c >> 8) & 255, (c >> 16) & 255
 
     def _bare_window(root, bg: str, alpha: float, x: int, y: int, w: int, h: int) -> tk.Toplevel:
         """A window without frame or taskbar button that never takes the focus."""
@@ -228,8 +258,6 @@ class TkGlass:
         self.backdrop = ""                    # "system", "clear", "acrylic" or ""
         self.notice = ""
         self._pane = None                     # the window behind the main one
-        self._blur_test = ()                  # windows of a running blur test
-        self._blur_job = None
         self._bound = False
         self._watching = False
         self._busy = False                    # guards against re-entry through theme callbacks
@@ -263,12 +291,13 @@ class TkGlass:
             if box is None:
                 _user32.ShowWindow(_top_hwnd(self._pane), 0)
             else:
-                _place(self._pane, _top_hwnd(self.root), *box)
+                x, y, w, h = box               # its round top corners go under the title bar
+                _place(self._pane, _top_hwnd(self.root), x, y - 12, w, h + 12)
         except Exception:
             pass
 
     def _new_pane(self, blur: bool) -> None:
-        old, x, y, w, h = self._pane, *(self._client_box() or (0, 0, 1, 1))
+        x, y, w, h = self._client_box() or (0, 0, 1, 1)
         tint = GLASS_TINTS[self._theme_key()]
         if blur:                               # black is what acrylic shows through
             pane = _bare_window(self.root, "#000000", 1.0, x, y, w, h)
@@ -276,10 +305,11 @@ class TkGlass:
             pane = _bare_window(self.root, tint, tint_alpha_for(self.opacity), x, y, w, h)
         pane.bind("<Button-1>", lambda _e: self.root.focus_force())     # a click on the glass
         self._pane, self.backdrop = pane, "acrylic" if blur else "clear"
+        if blur:
+            _extend_frame(_top_hwnd(pane), True)
+        _dwm_int(_top_hwnd(pane), 33, 2)       # round corners, like the main window's (Windows 11)
         self._tint_pane()
         self._sync_pane()
-        if old is not None:
-            old.destroy()
 
     def _tint_pane(self) -> None:
         if self.backdrop == "acrylic":
@@ -296,13 +326,12 @@ class TkGlass:
         except Exception:
             pass
         try:
-            if key == "dark" and windows_build() >= 22621 and transparency_effects_on() \
+            if key == "dark" and windows_build() >= 22621 and can_blur() \
                     and _system_backdrop(_top_hwnd(self.root), True):
                 self.backdrop = "system"
                 self._set_bg_override("#000000", on_glass=True)
             else:
                 self._use_pane()
-            self._start_blur_test()
             return True
         except Exception as e:
             self._frosted_off()
@@ -312,7 +341,7 @@ class TkGlass:
     def _use_pane(self) -> None:
         key = GLASS_KEYS[self._theme_key()]
         self._set_bg_override(key)
-        self._new_pane(blur=False)
+        self._new_pane(blur=can_blur())
         self.root.attributes("-transparentcolor", key)
         if not self._bound:
             self._bound = True
@@ -320,7 +349,6 @@ class TkGlass:
                 self.root.bind(event, self._sync_pane, add="+")
 
     def _frosted_off(self) -> None:
-        self._end_blur_test()
         if self.backdrop:
             try:
                 if self.backdrop == "system":
@@ -333,67 +361,6 @@ class TkGlass:
             self._pane.destroy()
             self._pane = None
         self.backdrop = ""
-
-    # Two tiny windows: acrylic over white. If white comes through, Windows is blurring.
-    def _start_blur_test(self) -> None:
-        self._end_blur_test()
-        if not transparency_effects_on():
-            return
-        box = self._client_box()
-        if box is None:                        # not open yet
-            self._blur_job = self.root.after(500, self._start_blur_test)
-            return
-        x, y = box[0] + 1, box[1] + 1
-        try:
-            white = _bare_window(self.root, "#ffffff", 1.0, x, y, 6, 6)
-            glass = _bare_window(self.root, "#000000", 1.0, x, y, 6, 6)
-            self._blur_test = (white, glass)
-            _accent(_top_hwnd(glass), 4, _abgr("#000000", 0.3))
-            _place(white, 0, x, y, 6, 6)
-            _place(glass, 0, x, y, 6, 6)
-            self._blur_job = self.root.after(BLUR_TEST_MS, self._finish_blur_test)
-        except Exception:
-            self._end_blur_test()
-
-    def _finish_blur_test(self) -> None:
-        try:
-            box = self._client_box()
-            white, glass = self._blur_test
-            if box is None:
-                self._start_blur_test()
-                return
-            x, y = box[0] + 1, box[1] + 1      # the window may have moved meanwhile
-            _place(white, 0, x, y, 6, 6)
-            _place(glass, 0, x, y, 6, 6)
-            self._blur_job = self.root.after(150, self._read_blur_test, x + 3, y + 3)
-        except Exception:
-            self._end_blur_test()
-
-    def _read_blur_test(self, x: int, y: int) -> None:
-        if not self._blur_test:
-            return
-        try:
-            blurs = min(_screen_pixel(x, y)) > 90
-            self._end_blur_test()
-            if blurs and self.backdrop == "clear":
-                self._new_pane(blur=True)
-            elif not blurs and self.backdrop == "system":
-                self._busy = True              # the theme change below calls back into here
-                try:
-                    self._frosted_off()
-                    self._use_pane()
-                finally:
-                    self._busy = False
-        except Exception:
-            self._end_blur_test()
-
-    def _end_blur_test(self) -> None:
-        if self._blur_job is not None:
-            self.root.after_cancel(self._blur_job)
-            self._blur_job = None
-        for win in self._blur_test:
-            win.destroy()
-        self._blur_test = ()
 
     def _watch(self) -> None:
         """Runs while the window is see-through."""

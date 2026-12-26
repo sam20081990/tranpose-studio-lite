@@ -772,7 +772,8 @@ class App:
 
     def _gate_texts(self) -> dict:
         """Help texts that follow the rules in force: the original wording when
-        Pro is active, Lite's wording otherwise (also in an unlicensed Pro)."""
+        Pro is active, how to unlock the rest in a Pro without a licence, and Lite's
+        wording in Lite."""
         if self._gate() == edition.PRO:
             return {
                 "video": "Video track in the output. Off = audio-only output.",

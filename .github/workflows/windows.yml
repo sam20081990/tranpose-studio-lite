@@ -62,7 +62,7 @@ jobs:
 
       - name: Make recordings of real speech (a cut-off WebM, an MP4 and an MP3)
         run: |
-          Invoke-WebRequest https://raw.githubusercontent.com/openai/whisper/v20250625/tests/jfk.flac -OutFile jfk.flac
+          Invoke-WebRequest https://raw.githubusercontent.com/openai/whisper/v20250625/tests/jfk.flac -OutFile jfk.flac -MaximumRetryCount 5 -RetryIntervalSec 10
           python tools/test_windows_app.py samples bin\ffmpeg.exe jfk.flac samples
 
       - name: Convert them with the installed app
