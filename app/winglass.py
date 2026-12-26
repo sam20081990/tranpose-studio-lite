@@ -40,9 +40,10 @@ MODE_LABELS = {"frosted": "Frosted glass", "fade": "Fade", "solid": "Solid"}
 DEFAULT_MODE = "solid"
 DEFAULT_OPACITY = 60          # slider 0..100 (0 = most see-through, 100 = solid)
 MIN_ALPHA = 0.45              # the most see-through "fade" goes, so text stays readable
-# Cut out of the window for Frosted. Next to the theme's own background colours, so the
-# soft edges of text blend in, but used by nothing else in the app.
-GLASS_KEYS = {"dark": "#0a0710", "light": "#f4f3fa"}
+# Cut out of the window for Frosted. The soft edges of text are mixed with this colour, so
+# it is about halfway between the tint over a black and over a white desktop, which keeps
+# the edges from standing out over either. Nothing else in the app may use it.
+GLASS_KEYS = {"dark": "#24262d", "light": "#dad8e0"}
 GLASS_TINTS = {"dark": "#0A0C14", "light": "#F2F0F8"}
 WATCH_MS = 40                 # how often the pane's place and Ctrl+Shift+0 are checked
 MIN_TINT = 0.62               # tests/test_winglass.py works out the text contrast this leaves

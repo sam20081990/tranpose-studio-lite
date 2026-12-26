@@ -997,9 +997,7 @@ class GradientLabel(tk.Canvas):
         self.colors = colors
         self.text = text
         self.font = font
-        self.stops = stops or [colors.get("neon_cyan", "#00e5ff"),
-                                colors.get("neon_violet", "#a855f7"),
-                                colors.get("neon_magenta", "#ff2ec4")]
+        self.stops = stops                    # None = the theme's neon colours
         self._tkfont = tkfont.Font(font=font)
         w = self._tkfont.measure(text) + 4
         h = self._tkfont.metrics("linespace") + 2
@@ -1017,9 +1015,12 @@ class GradientLabel(tk.Canvas):
         x = 2
         y = self._tkfont.metrics("linespace") / 2 + 1
         n = max(1, len(self.text) - 1)
+        c = self.colors
+        stops = self.stops or [c.get("neon_cyan", "#00e5ff"), c.get("neon_violet", "#a855f7"),
+                               c.get("neon_magenta", "#ff2ec4")]
         for i, ch in enumerate(self.text):
             t = i / n if n else 0.0
-            color = _multi_lerp(self.stops, t)
+            color = _multi_lerp(stops, t)
             self.create_text(x, y, text=ch, font=self.font, fill=color, anchor="w")
             x += self._tkfont.measure(ch)
 
