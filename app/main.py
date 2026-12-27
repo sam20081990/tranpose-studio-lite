@@ -69,7 +69,7 @@ class App:
         self.theme = ThemeManager(root, mode=saved_theme if saved_theme in ("light", "dark") else None)
         self.theme.subscribe(self._on_theme_changed)
         self.glass = winglass.TkGlass(root, self.theme, log=lambda t: self.msg_queue.put(("log", t)),
-                                      on_force_solid=self._force_solid)
+                                      on_force_solid=self._force_solid, on_pane=self._accept_drops)
         self.license = None
         self._has_video = True
         self._has_audio = True
@@ -146,7 +146,7 @@ class App:
                 elif kind == "muted_label":
                     widget.configure(bg=colors["card_bg"], fg=colors["fg_muted"])
                 elif kind == "drop":
-                    widget.configure(bg=colors["input_bg"], fg=colors["fg_muted"],
+                    widget.configure(bg=colors.get("drop_bg", colors["input_bg"]), fg=colors["fg_muted"],
                                       highlightbackground=colors["input_border"])
                 elif kind == "console":
                     widget.configure(bg=colors["console_bg"], fg=colors["console_fg"],
@@ -223,9 +223,7 @@ class App:
         self.drop_label.pack(fill="x", pady=(0, 10))
         self._raw_widgets.append((self.drop_label, "drop"))
 
-        if _HAS_DND:
-            self.drop_label.drop_target_register(DND_FILES)
-            self.drop_label.dnd_bind("<<Drop>>", self._on_drop)
+        self._accept_drops(self.drop_label)
 
         btn_row = ttk.Frame(inner, style="Card.TFrame")
         btn_row.pack(fill="x")
@@ -394,6 +392,11 @@ class App:
         # Apply initial colors to everything just built.
         self._on_theme_changed(self.theme.colors)
 
+    def _accept_drops(self, widget):
+        if _HAS_DND:
+            widget.drop_target_register(DND_FILES)
+            widget.dnd_bind("<<Drop>>", self._on_drop)
+
     def _caption(self, parent, text: str) -> ttk.Label:
         lbl = ttk.Label(parent, text=text, style="CardMuted.TLabel", font=("Segoe UI", 8), wraplength=560)
         lbl.pack(anchor="w", padx=(4, 0), pady=(0, 6))
@@ -404,6 +407,7 @@ class App:
         card.pack(fill="both" if pady_bottom else "x", expand=bool(pady_bottom),
                    padx=16, pady=(0, 12 + pady_bottom))
         self._raw_widgets.append((card, "aero"))
+        self.glass.add_card(card, card.radius)
         inner = card.inner
         if title_text:
             ttk.Label(inner, text=title_text, style="CardHeading.TLabel").pack(anchor="w", pady=(0, 8))

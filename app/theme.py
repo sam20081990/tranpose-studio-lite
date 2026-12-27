@@ -177,6 +177,29 @@ ON_GLASS = {
     "secondary_grad_bottom": "#13111d",
 }
 
+# Light Frosted cuts the cards out as well, so their text sits on light glass: it is darker
+# than usual. Things to click keep a fill of their own. The cut-out places get their colour
+# from set_window_bg_override().
+CUT_CARDS = {
+    "neon_cyan": "#003a5c",
+    "neon_magenta": "#78004c",
+    "fg": "#14101f",
+    "fg_muted": "#353047",
+    "card_border": "#c4b8ea",
+    "tile_bg": "#f6f3fd",
+    "input_bg": "#f6f4fc",
+    "input_border": "#a79bcb",
+    "track": "#d9d2ee",
+    "console_fg": "#0c2417",
+    "accent_grad_top": "#8a55f0",
+    "accent_grad_bottom": "#7c3aed",
+    "danger_grad_top": "#e23c3c",
+    "danger_grad_bottom": "#d42222",
+    "secondary_grad_top": "#fcfbff",
+    "secondary_grad_bottom": "#f1eefb",
+    "secondary_border": "#b9aede",
+}
+
 # With Frosted's cut-out background, the title and subtitle sit on tinted desktop. These
 # stay readable whether that desktop is black or white.
 TITLE_ON_TINT = {
@@ -369,6 +392,7 @@ class ThemeManager:
         self.style.theme_use("clam")
         self._on_change: list[Callable[[dict], None]] = []
         self._on_glass = False
+        self._cut_cards = False
         self._window_bg_override: Optional[str] = None   # set by winglass for Frosted glass
         self.mode = mode or detect_windows_theme()
         self.colors = LIGHT if self.mode == "light" else DARK
@@ -380,13 +404,16 @@ class ThemeManager:
         themselves too."""
         self._on_change.append(callback)
 
-    def set_window_bg_override(self, colour: Optional[str], on_glass: bool = False) -> None:
+    def set_window_bg_override(self, colour: Optional[str], on_glass: bool = False,
+                               cut_cards: bool = False) -> None:
         """Paint the window background with `colour` instead of the theme's
         (Frosted glass uses a colour of its own, which it cuts out).
         None restores the theme's own window background. on_glass: the whole
-        window is on Windows' own glass, which needs the ON_GLASS colours."""
-        if (colour, on_glass) == (self._window_bg_override, self._on_glass):
+        window is on Windows' own glass, which needs the ON_GLASS colours.
+        cut_cards: the cards and the log are cut out too."""
+        if (colour, on_glass, cut_cards) == (self._window_bg_override, self._on_glass, self._cut_cards):
             return
+        self._cut_cards = cut_cards
         self._on_glass = on_glass
         self._window_bg_override = colour
         self.apply(self.mode)
@@ -402,6 +429,10 @@ class ThemeManager:
             c.update(TITLE_ON_TINT["light" if mode == "light" else "dark"])
         if self._on_glass:
             c.update(ON_GLASS)
+        if self._cut_cards:
+            c.update(CUT_CARDS)
+            for name in ("card_bg", "drop_bg", "console_bg"):
+                c[name] = self._window_bg_override
         self.colors = c
         s = self.style
         root = self.root
@@ -964,18 +995,19 @@ class ToggleTile(tk.Canvas):
         w = max(self.winfo_width(), self._min_w)
         h = max(self.winfo_height(), self._min_h)
         c = self.colors
+        tile_bg = c.get("tile_bg", c["card_bg"])
         selected = bool(self.variable.get())
         r = 12
 
         if self._tk_state == "disabled":
-            border, fill, fg, icon_fg, bw = c["card_border"], c["card_bg"], c["fg_muted"], c["fg_muted"], 1
+            border, fill, fg, icon_fg, bw = c["card_border"], tile_bg, c["fg_muted"], c["fg_muted"], 1
         elif selected:
             border = c["accent"]
-            fill = _lerp_color(c["card_bg"], c["accent"], 0.24 if self._hover else 0.16)
+            fill = _lerp_color(tile_bg, c["accent"], 0.24 if self._hover else 0.16)
             fg, icon_fg, bw = c["fg"], c["accent"], 2.5
         else:
             border = c["accent"] if self._hover else c["card_border"]
-            fill = _lerp_color(c["card_bg"], c["fg_muted"], 0.10 if self._hover else 0.0)
+            fill = _lerp_color(tile_bg, c["fg_muted"], 0.10 if self._hover else 0.0)
             fg, icon_fg, bw = c["fg_muted"], c["fg_muted"], 1
 
         _round_rect(self, 0, 0, w, h, r, fill=border, outline="")

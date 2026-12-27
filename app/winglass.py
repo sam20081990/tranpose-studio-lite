@@ -8,7 +8,10 @@ Same three choices as JobHunter 1.9 and CaptureX 1.2:
            would vanish. The theme therefore uses light text on glass everywhere.
            Light theme, and older Windows: two windows. The app's background colour is
            cut out of the main window (-transparentcolor), and a second window, the
-           pane, sits right behind it and shows through the holes. The cards stay solid.
+           pane, sits right behind it and shows through the holes. In Light the cards are
+           cut out too, and the pane draws lighter shapes where they are, so the whole
+           window is glass and the text on it stays dark and sharp. Windows sends clicks
+           on a hole to the window behind, so the pane hands them back to the app.
            Without a graphics card, in battery saver, or with transparency effects off,
            Windows draws a solid block instead of blur while still reporting success.
            can_blur() asks about those first, and the pane is then a plain see-through
@@ -46,6 +49,11 @@ MIN_ALPHA = 0.45              # the most see-through "fade" goes, so text stays 
 GLASS_KEYS = {"dark": "#24262d", "light": "#dad8e0"}
 GLASS_TINTS = {"dark": "#0A0C14", "light": "#F2F0F8"}
 WATCH_MS = 40                 # how often the pane's place and Ctrl+Shift+0 are checked
+# Light glass over real blur: a thin tint, and a lift that is added to the blur (Tk's pixels
+# carry no opacity), so dark desktops brighten while their colours stay visible.
+LIGHT_MIN_TINT = 0.38
+LIGHT_LIFT = {"window": 80, "card": 125}      # scaled by how much desktop shows through
+PANE_TOP = 12                 # the pane starts this far under the title bar
 MIN_TINT = 0.62               # tests/test_winglass.py works out the text contrast this leaves
 
 
@@ -65,6 +73,19 @@ def tint_alpha_for(opacity_0_100) -> float:
     desktop showing through. MIN_TINT keeps text readable over any desktop."""
     share = (alpha_for(opacity_0_100) - MIN_ALPHA) / (1 - MIN_ALPHA)
     return round(MIN_TINT + (0.92 - MIN_TINT) * share, 3)
+
+
+def light_tint_for(opacity_0_100) -> float:
+    """Slider value to tint strength for Light glass with real blur. Rises slowly at first,
+    so the usual settings show plenty of desktop."""
+    share = (alpha_for(opacity_0_100) - MIN_ALPHA) / (1 - MIN_ALPHA)
+    return round(LIGHT_MIN_TINT + (0.88 - LIGHT_MIN_TINT) * share ** 3, 3)
+
+
+def light_lift_for(opacity_0_100, part: str) -> str:
+    """The grey the pane adds to the blur behind the window background or a card."""
+    v = round(LIGHT_LIFT[part] * (1 - light_tint_for(opacity_0_100)))
+    return f"#{v:02x}{v:02x}{v:02x}"
 
 
 def normalise_mode(mode) -> str:
@@ -241,9 +262,10 @@ class TkGlass:
                     in the glass colour via theme.set_window_bg_override().
     log             callable for plain-language notes.
     on_force_solid  called when Ctrl+Shift+0 is held while the window is see-through.
+    on_pane         called with each new pane, so the app can accept dropped files on it.
     """
 
-    def __init__(self, root, theme, log=print, on_force_solid=None):
+    def __init__(self, root, theme, log=print, on_force_solid=None, on_pane=None):
         self.root = root
         self.theme = theme
         self.log = log
@@ -253,7 +275,12 @@ class TkGlass:
         self.opacity = DEFAULT_OPACITY
         self.backdrop = ""                    # "system", "clear", "acrylic" or ""
         self.notice = ""
+        self.on_pane = on_pane
         self._pane = None                     # the window behind the main one
+        self._canvas = None                   # draws the cards' glass on the pane (Light)
+        self._cards = []                      # widgets whose background is cut out in Light
+        self._drawn = None                    # what the canvas shows now
+        self._pressed = None                  # widget that got the mouse press on the glass
         self._bound = False
         self._watching = False
         self._busy = False                    # guards against re-entry through theme callbacks
@@ -288,9 +315,62 @@ class TkGlass:
                 _user32.ShowWindow(_top_hwnd(self._pane), 0)
             else:
                 x, y, w, h = box               # its round top corners go under the title bar
-                _place(self._pane, _top_hwnd(self.root), x, y - 12, w, h + 12)
+                _place(self._pane, _top_hwnd(self.root), x, y - PANE_TOP, w, h + PANE_TOP)
         except Exception:
             pass
+
+    def add_card(self, widget, radius: int) -> None:
+        """A rounded card whose background is glass in Light."""
+        self._cards.append((widget, radius))
+        widget.bind("<Configure>", lambda _e: self.root.after_idle(self._draw_cards), add="+")
+
+    def _draw_cards(self) -> None:
+        if self._canvas is None:
+            return
+        if self.backdrop == "acrylic":
+            back, card = (light_lift_for(self.opacity, p) for p in ("window", "card"))
+        else:
+            back, card = GLASS_TINTS["light"], "#ffffff"
+        x0, y0 = self.root.winfo_rootx(), self.root.winfo_rooty() - PANE_TOP
+        boxes = [(w.winfo_rootx() - x0, w.winfo_rooty() - y0, w.winfo_width(), w.winfo_height(), r)
+                 for w, r in self._cards if w.winfo_ismapped()]
+        if (back, card, boxes) == self._drawn:
+            return
+        self._drawn = (back, card, boxes)
+        self._canvas.configure(bg=back)
+        self._canvas.delete("all")
+        for x, y, w, h, r in boxes:
+            x2, y2 = x + w, y + h
+            self._canvas.create_polygon(
+                x + r, y, x2 - r, y, x2, y, x2, y + r, x2, y2 - r, x2, y2, x2 - r, y2, x + r, y2,
+                x, y2, x, y2 - r, x, y + r, x, y, smooth=True, fill=card)
+
+    def _widget_at(self, x: int, y: int):
+        """The app's innermost widget at a place on the screen."""
+        found = self.root
+        while True:
+            inside = [w for w in found.winfo_children()
+                      if w.winfo_ismapped() and w.winfo_toplevel() is self.root
+                      and 0 <= x - w.winfo_rootx() < w.winfo_width()
+                      and 0 <= y - w.winfo_rooty() < w.winfo_height()]
+            if not inside:
+                return found
+            found = inside[-1]
+
+    def _hand_back(self, event, name: str, **more) -> None:
+        """Gives a mouse event on the glass to the widget the user sees there."""
+        if name == "<ButtonPress-1>":
+            self.root.focus_force()
+            self._pressed = self._widget_at(event.x_root, event.y_root)
+            self._pressed.event_generate("<Enter>")
+        target = self._widget_at(event.x_root, event.y_root) if name == "<MouseWheel>" else self._pressed
+        if target is None:
+            return
+        target.event_generate(name, x=event.x_root - target.winfo_rootx(), y=event.y_root - target.winfo_rooty(),
+                              rootx=event.x_root, rooty=event.y_root, **more)
+        if name == "<ButtonRelease-1>":
+            target.event_generate("<Leave>")
+            self._pressed = None
 
     def _new_pane(self, blur: bool) -> None:
         x, y, w, h = self._client_box() or (0, 0, 1, 1)
@@ -299,8 +379,16 @@ class TkGlass:
             pane = _bare_window(self.root, "#000000", 1.0, x, y, w, h)
         else:
             pane = _bare_window(self.root, tint, tint_alpha_for(self.opacity), x, y, w, h)
-        pane.bind("<Button-1>", lambda _e: self.root.focus_force())     # a click on the glass
         self._pane, self.backdrop = pane, "acrylic" if blur else "clear"
+        if self._theme_key() == "light":
+            self._canvas = tk.Canvas(pane, highlightthickness=0, bd=0)
+            self._canvas.place(x=0, y=0, relwidth=1, relheight=1)
+        pane.bind("<ButtonPress-1>", lambda e: self._hand_back(e, "<ButtonPress-1>"))
+        pane.bind("<B1-Motion>", lambda e: self._hand_back(e, "<B1-Motion>", state=0x100))
+        pane.bind("<ButtonRelease-1>", lambda e: self._hand_back(e, "<ButtonRelease-1>", state=0x100))
+        pane.bind("<MouseWheel>", lambda e: self._hand_back(e, "<MouseWheel>", delta=e.delta))
+        if self.on_pane:
+            self.on_pane(pane)
         _dwm_int(_top_hwnd(pane), 33, 2)       # round corners, like the main window's (Windows 11)
         self._tint_pane()
         self._sync_pane()
@@ -308,10 +396,11 @@ class TkGlass:
     def _tint_pane(self) -> None:
         if self.backdrop == "acrylic":
             key = self._theme_key()
-            _accent(_top_hwnd(self._pane), 4,
-                    _abgr(GLASS_TINTS[key], tint_alpha_for(self.opacity)))
+            tint = light_tint_for(self.opacity) if key == "light" else tint_alpha_for(self.opacity)
+            _accent(_top_hwnd(self._pane), 4, _abgr(GLASS_TINTS[key], tint))
         elif self.backdrop == "clear":
             self._pane.attributes("-alpha", tint_alpha_for(self.opacity))
+        self._draw_cards()
 
     def _frosted_on(self) -> bool:
         key = self._theme_key()
@@ -334,7 +423,7 @@ class TkGlass:
 
     def _use_pane(self) -> None:
         key = GLASS_KEYS[self._theme_key()]
-        self._set_bg_override(key)
+        self._set_bg_override(key, cut_cards=self._theme_key() == "light")
         self._new_pane(blur=can_blur())
         self.root.attributes("-transparentcolor", key)
         if not self._bound:
@@ -353,7 +442,7 @@ class TkGlass:
                 pass
         if self._pane is not None:
             self._pane.destroy()
-            self._pane = None
+            self._pane = self._canvas = self._drawn = self._pressed = None
         self.backdrop = ""
 
     def _watch(self) -> None:

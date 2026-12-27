@@ -205,7 +205,10 @@ def looks(out_dir: Path, app: list[str]) -> int:
                     check(share > 0.9, f"{name}: the desktop does not show through")
                 else:
                     check(edge > 12, f"{name}: the desktop does not show through the background")
-                    check(share < 0.6, f"{name}: the desktop shows through the cards too")
+                    if theme == "dark":
+                        check(share < 0.6, f"{name}: the desktop shows through the cards too")
+                    else:                               # the cards are glass as well
+                        check(share > 0.4, f"{name}: the desktop does not show through the cards")
                 if mode != "solid":
                     for vk in (0x11, 0x10, 0x30):
                         user32.keybd_event(vk, 0, 0, 0)
