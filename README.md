@@ -6,10 +6,17 @@
 seek, turns almost any video into a standard MP4, and writes an English transcript of what was said. It runs
 fully offline on Windows: no account, no upload.
 
+<p align="center">
+  <img src="docs/images/frosted-dark.png" alt="TranPose Studio Lite in the dark theme with Frosted glass" width="48%">
+  <img src="docs/images/frosted-light.png" alt="TranPose Studio Lite in the light theme with Frosted glass" width="48%">
+</p>
+
 ## Download
 
 Get **TranPoseStudio-Lite-Setup-1.1.0.exe** from the [Releases](../../releases) page, run it, and open
 **TranPose Studio Lite** from the Start menu. The user manual is in the Start menu too.
+
+The installer isn't code-signed, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
 
 ## What Lite does
 
@@ -18,12 +25,21 @@ Get **TranPoseStudio-Lite-Setup-1.1.0.exe** from the [Releases](../../releases) 
 - Writes an English transcript as subtitles (`.srt`) and plain text (`.txt`) with the Whisper **tiny** or **base** model on the CPU.
 - Light and dark themes, and Frosted glass, Fade or Solid window looks (`Ctrl+Shift+0` returns to Solid).
 
-## Coming soon: TranPose Studio Pro
+## TranPose Studio Pro
 
-TranPose Studio Pro is in alpha and beta testing now and will be out soon. It adds
-transcripts in other languages with automatic language detection, the larger Whisper models up to large-v3,
-NPU and GPU speed, FLAC and original-audio output, and audio-only and silent video. It will be on [Gumroad](https://soumyadeep826.gumroad.com/l/tranpose-pro) as a one-time licence
-or a subscription.
+**[Get TranPose Studio Pro on Gumroad](https://soumyadeep826.gumroad.com/l/tranpose-pro)**: US$19.99 once, or
+[US$1.99 a month or US$9.99 a year](https://soumyadeep826.gumroad.com/l/tranpose-pro-sub). One licence works on one PC.
+Launch code **LAUNCH25** takes 25% off (the first payment, on a subscription).
+
+| | Lite (free) | Pro |
+|---|---|---|
+| Opens almost any video or audio file | Yes | Yes |
+| Repairs broken recordings, saves MP4 | Yes | Yes |
+| Transcripts | English | English, Bahasa Indonesia, Chinese, Russian, Spanish, Portuguese, and automatic detection |
+| Whisper models | tiny, base | tiny up to large-v3 |
+| Runs transcripts on | CPU | CPU, Intel NPU, NVIDIA or Intel graphics |
+| Sound output | AAC | AAC, lossless FLAC, or the original audio |
+| Audio-only and silent video | No | Yes |
 
 ## Build it yourself (Windows)
 
