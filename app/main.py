@@ -37,6 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import converter  # noqa: E402
 import edition  # noqa: E402
 import paths  # noqa: E402
+import selftest  # noqa: E402
 import settings as app_settings  # noqa: E402
 import transcriber  # noqa: E402
 import winglass  # noqa: E402
@@ -67,7 +68,8 @@ class App:
         saved_theme = self.settings.get("theme")
         self.theme = ThemeManager(root, mode=saved_theme if saved_theme in ("light", "dark") else None)
         self.theme.subscribe(self._on_theme_changed)
-        self.glass = winglass.TkGlass(root, self.theme, log=lambda t: self.msg_queue.put(("log", t)))
+        self.glass = winglass.TkGlass(root, self.theme, log=lambda t: self.msg_queue.put(("log", t)),
+                                      on_force_solid=self._force_solid, on_pane=self._accept_drops)
         self.license = None
         self._has_video = True
         self._has_audio = True
@@ -144,7 +146,7 @@ class App:
                 elif kind == "muted_label":
                     widget.configure(bg=colors["card_bg"], fg=colors["fg_muted"])
                 elif kind == "drop":
-                    widget.configure(bg=colors["input_bg"], fg=colors["fg_muted"],
+                    widget.configure(bg=colors.get("drop_bg", colors["input_bg"]), fg=colors["fg_muted"],
                                       highlightbackground=colors["input_border"])
                 elif kind == "console":
                     widget.configure(bg=colors["console_bg"], fg=colors["console_fg"],
@@ -212,9 +214,8 @@ class App:
         self._update_toggle_buttons()
 
         # ---- card 1: input file -----------------------------------------
-        what = "a video or audio file" if edition.is_pro() else "a WebM recording"
-        outer, inner = self._make_card("1. Choose your video or audio file" if edition.is_pro()
-                                       else "1. Choose your WebM recording")
+        what = "a video or audio file"
+        outer, inner = self._make_card("1. Choose your video or audio file")
         drop_text = f"Drag & drop {what} here\n(or click Browse)" if _HAS_DND \
             else f"Click Browse to choose {what}\n(install tkinterdnd2 for drag & drop)"
         self.drop_label = tk.Label(inner, text=drop_text, height=4, bd=0,
@@ -222,9 +223,7 @@ class App:
         self.drop_label.pack(fill="x", pady=(0, 10))
         self._raw_widgets.append((self.drop_label, "drop"))
 
-        if _HAS_DND:
-            self.drop_label.drop_target_register(DND_FILES)
-            self.drop_label.dnd_bind("<<Drop>>", self._on_drop)
+        self._accept_drops(self.drop_label)
 
         btn_row = ttk.Frame(inner, style="Card.TFrame")
         btn_row.pack(fill="x")
@@ -317,8 +316,7 @@ class App:
                                           values=DEVICE_CHOICES, width=18)
         self.device_combo.grid(row=0, column=3, sticky="w", padx=(8, 0))
         ttk.Label(trans_sub, text="Language:", style="CardMuted.TLabel").grid(row=1, column=0, sticky="w", pady=(6, 0))
-        self.language = tk.StringVar(
-            value="English" if edition.can_choose_language(self._gate()) else edition.AUTO_DETECT_LANGUAGE)
+        self.language = tk.StringVar(value=edition.LITE_LANGUAGE)
         self.language_combo = ttk.Combobox(trans_sub, textvariable=self.language, state="readonly",
                                             values=list(transcriber.LANGUAGES.keys()), width=22)
         self.language_combo.grid(row=1, column=1, columnspan=3, sticky="w", padx=(8, 0), pady=(6, 0))
@@ -394,6 +392,11 @@ class App:
         # Apply initial colors to everything just built.
         self._on_theme_changed(self.theme.colors)
 
+    def _accept_drops(self, widget):
+        if _HAS_DND:
+            widget.drop_target_register(DND_FILES)
+            widget.dnd_bind("<<Drop>>", self._on_drop)
+
     def _caption(self, parent, text: str) -> ttk.Label:
         lbl = ttk.Label(parent, text=text, style="CardMuted.TLabel", font=("Segoe UI", 8), wraplength=560)
         lbl.pack(anchor="w", padx=(4, 0), pady=(0, 6))
@@ -404,6 +407,7 @@ class App:
         card.pack(fill="both" if pady_bottom else "x", expand=bool(pady_bottom),
                    padx=16, pady=(0, 12 + pady_bottom))
         self._raw_widgets.append((card, "aero"))
+        self.glass.add_card(card, card.radius)
         inner = card.inner
         if title_text:
             ttk.Label(inner, text=title_text, style="CardHeading.TLabel").pack(anchor="w", pady=(0, 8))
@@ -461,16 +465,6 @@ class App:
         self._set_input(path)
 
     def _browse_file(self):
-        if not edition.is_pro(self._gate()):
-            path = filedialog.askopenfilename(filetypes=[
-                ("WebM recordings", "*.webm"),
-                ("Other video and audio files (Pro)", "*.mp4 *.mkv *.mov *.avi *.flv *.wmv *.m4v *.ts "
-                                                      "*.mp3 *.wav *.m4a *.aac *.flac *.ogg *.opus *.wma"),
-                ("All files", "*.*"),
-            ])
-            if path:
-                self._set_input(path)
-            return
         path = filedialog.askopenfilename(filetypes=[
             ("Media files", "*.webm *.mp4 *.mkv *.mov *.avi *.flv *.wmv *.m4v *.ts "
                              "*.mp3 *.wav *.m4a *.aac *.flac *.ogg *.opus *.wma"),
@@ -482,8 +476,8 @@ class App:
             self._set_input(path)
 
     def _set_input(self, path: str):
-        if Path(path).suffix.lower() not in edition.input_extensions(self._gate()):
-            self._offer_pro("input")
+        if Path(path).suffix.lower() not in edition.input_extensions():
+            messagebox.showerror(APP_TITLE, f"{Path(path).name} isn't a video or audio file this app can open.")
             return
         self.input_path = path
         self.file_label.config(text=Path(path).name)
@@ -782,7 +776,8 @@ class App:
 
     def _gate_texts(self) -> dict:
         """Help texts that follow the rules in force: the original wording when
-        Pro is active, Lite's wording otherwise (also in an unlicensed Pro)."""
+        Pro is active, how to unlock the rest in a Pro without a licence, and Lite's
+        wording in Lite."""
         if self._gate() == edition.PRO:
             return {
                 "video": "Video track in the output. Off = audio-only output.",
@@ -794,8 +789,8 @@ class App:
         return {
             "video": "Video track in the output. Lite keeps video and sound together (audio-only output is in Pro).",
             "audio": "Audio track in the output as AAC. Turn both tiles off to make only a transcript.",
-            "help": ("Lite transcribes on the CPU with the tiny and base models and detects the language "
-                     "by itself. Larger models, NPU/GPU speed and choosing the language are in Pro."),
+            "help": ("Lite makes English transcripts on the CPU with the tiny and base models. Larger models, "
+                     "NPU/GPU speed, Auto-detect and other languages are in Pro."),
         }
 
     def _refresh_gating(self):
@@ -818,9 +813,9 @@ class App:
         if edition.can_choose_language(g):
             self.language_combo.configure(values=langs)
         else:
-            self.language_combo.configure(values=[l if l == edition.AUTO_DETECT_LANGUAGE else l + edition.LOCK_SUFFIX
+            self.language_combo.configure(values=[l if l == edition.LITE_LANGUAGE else l + edition.LOCK_SUFFIX
                                                   for l in langs])
-            self.language.set(edition.AUTO_DETECT_LANGUAGE)
+            self.language.set(edition.LITE_LANGUAGE)
         # Anything now out of reach goes back to what this edition allows.
         if self._val(self.audio_mode) not in edition.audio_modes(g):
             self.audio_mode.set("aac_hq")
@@ -886,10 +881,13 @@ class App:
     # ------------------------------------------------- window look ----
     def _on_ctrl_key(self, event):
         if winglass.is_force_solid_key(event.keysym, event.keycode, event.state):
-            self._set_look("solid")
-            self._log("Window look set to Solid (Ctrl+Shift+0).")
+            self._force_solid()
             return "break"
         return None
+
+    def _force_solid(self):
+        self._set_look("solid")
+        self._log("Window look set to Solid (Ctrl+Shift+0).")
 
     def _set_look(self, mode: str | None = None, opacity: int | None = None):
         if mode is not None:
@@ -907,7 +905,7 @@ class App:
 
     @staticmethod
     def _look_hint(shown: str) -> str:
-        return {"frosted": "The window background is frosted glass. Cards and text stay solid.",
+        return {"frosted": "The desktop shows through the glass behind the text.",
                 "fade": "The whole window fades. The slider stops where text is still readable.",
                 "solid": "A normal window."}.get(shown, "")
 
@@ -956,6 +954,9 @@ def main():
     root.withdraw()  # build fully hidden, then reveal once the splash finishes
 
     app = App(root)
+
+    if len(sys.argv) == 4 and sys.argv[1] == selftest.FLAG:
+        sys.exit(selftest.run(root, app, sys.argv[2], sys.argv[3]))
 
     icon_path = paths.find_icon_png_for(edition.EDITION)
 

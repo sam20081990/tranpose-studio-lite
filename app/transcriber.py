@@ -20,8 +20,9 @@ the user in the GUI):
                     everywhere, just slower.
 
 Editions: Lite runs the tiny and base models on the CPU with the
-language auto-detected. Pro adds the larger models, the NPU / NVIDIA GPU /
-Intel GPU backends and choosing the language (see edition.py).
+language set to English. Pro adds the larger models, the NPU / NVIDIA GPU /
+Intel GPU backends, language auto-detection and the other languages (see
+edition.py).
 
 
 AMD's Ryzen AI NPU does not yet have a mainstream pip-installable
@@ -270,7 +271,7 @@ def transcribe(
     if model_size not in allowed_models:
         raise TranscriptionError(f"{edition.app_name()} can use the {' and '.join(allowed_models)} models. "
                                  f"The '{model_size}' model is in TranPose Studio Pro.")
-    chosen, language = "cpu", None   # Lite: CPU, auto-detected language
+    chosen, language = "cpu", LANGUAGES[edition.LITE_LANGUAGE]   # Lite: CPU, English
 
     def fall_back_to_cpu(reason: str):
         if on_progress:

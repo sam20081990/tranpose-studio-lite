@@ -9,7 +9,7 @@
 #  ffmpeg, no pip packages, no internet (beyond the one-time build itself).
 #
 #  Run this ONCE, on a Mac, with an internet connection. The build machine
-#  needs Python 3.10+ and Xcode Command Line Tools (for codesign/hdiutil,
+#  needs Python 3.11 to 3.14 and Xcode Command Line Tools (for codesign/hdiutil,
 #  which ship with macOS already) — the finished .app/.dmg need neither.
 #
 #  IMPORTANT — architecture: this produces a build native to whatever Mac
@@ -45,7 +45,7 @@ source .buildenv/bin/activate
 python3 -m pip install --upgrade pip >/dev/null
 
 echo "=== [3/6] Installing build dependencies (one-time, build machine only) ==="
-pip install pyinstaller faster-whisper tkinterdnd2 huggingface_hub
+pip install pyinstaller==6.22.3 -r requirements.txt
 
 echo "=== [4/6] Preparing ffmpeg ==="
 mkdir -p bin

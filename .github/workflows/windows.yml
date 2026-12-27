@@ -1,0 +1,95 @@
+# Builds the installer on a clean Windows PC, installs it, and uses the installed app.
+name: Windows
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  looks:
+    name: Looks from source (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -q pillow tkinterdnd2==0.7.0
+      - name: Turn on Windows' transparency effects
+        run: Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize EnableTransparency 1 -Type DWord
+      - run: python tools/build_deps.py ffmpeg
+      - run: python tools/test_windows_app.py looks shots -- python app/main.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: looks-${{ matrix.os }}
+          path: shots
+
+  installer:
+    name: Build, install and use
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Build with BUILD.bat
+        shell: cmd
+        run: BUILD.bat < nul
+
+      - name: Install
+        run: |
+          $setup = Get-Item installer_output\TranPoseStudio-Lite-Setup-1.1.0.exe
+          $p = Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS' -Wait -PassThru
+          if ($p.ExitCode) { throw "The installer ended with $($p.ExitCode)" }
+          Get-Item "$env:ProgramFiles\TranPose Studio Lite\TranPose Studio Lite.exe",
+            "$env:ProgramFiles\TranPose Studio Lite\_internal\msvcp140.dll",
+            "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\TranPose Studio Lite\*" | Format-Table Name, Length
+
+      - name: Make recordings of real speech (a cut-off WebM, an MP4 and an MP3)
+        run: |
+          Invoke-WebRequest https://raw.githubusercontent.com/openai/whisper/v20250625/tests/jfk.flac -OutFile jfk.flac -MaximumRetryCount 5 -RetryIntervalSec 10
+          python tools/test_windows_app.py samples bin\ffmpeg.exe jfk.flac samples
+
+      - name: Convert them with the installed app
+        run: python tools/test_windows_app.py convert result bin\ffprobe.exe samples -- "$env:ProgramFiles\TranPose Studio Lite\TranPose Studio Lite.exe"
+
+      - name: Unit tests
+        if: always()
+        run: |
+          python -m pip install -q pytest pillow
+          python -m pytest -q
+
+      - name: Try the looks in the installed app
+        if: always()
+        run: |
+          Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize EnableTransparency 1 -Type DWord
+          python tools/test_windows_app.py looks shots -- "$env:ProgramFiles\TranPose Studio Lite\TranPose Studio Lite.exe"
+
+      - name: Uninstall
+        run: |
+          Start-Process "$env:ProgramFiles\TranPose Studio Lite\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+          Start-Sleep 5
+          if (Test-Path "$env:ProgramFiles\TranPose Studio Lite\TranPose Studio Lite.exe") { throw "The app is still there" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installed-app
+          path: |
+            result
+            shots

@@ -10,7 +10,5 @@ __pycache__/
 bin/*.exe
 bin/ffmpeg
 bin/ffprobe
-ffmpeg_dl.zip
-ffmpeg_extract/
-innosetup.exe
+tools/inno-setup/
 models/

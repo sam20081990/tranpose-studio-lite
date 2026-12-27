@@ -46,7 +46,9 @@ def ensure_models(root: Path, edition: str, dry_run: bool) -> list[tuple[Path, s
         if not folder.exists() and not dry_run:
             print(f"Downloading {repo} (one time) ...")
             from huggingface_hub import snapshot_download  # build machine only
-            snapshot_download(repo, local_dir=str(folder))
+            part = folder.with_name(folder.name + ".part")     # a stopped download is never mistaken for a full one
+            snapshot_download(repo, local_dir=str(part))
+            part.rename(folder)
         out.append((folder, f"models/{folder.name}"))
     return out
 

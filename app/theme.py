@@ -162,6 +162,51 @@ DARK = {
     "secondary_border": "#5a5480",
 }
 
+# On Windows' own frosted glass every colour is added to the glass behind it, so dark text
+# can't be drawn and bright fills wash out. Buttons become a faint fill, a bright edge and
+# white text, like the tiles.
+ON_GLASS = {
+    "on_glass": True,
+    "accent_grad_top": "#003a45",
+    "accent_grad_bottom": "#002630",
+    "accent_border": "#00e5ff",
+    "danger_grad_top": "#451020",
+    "danger_grad_bottom": "#300a16",
+    "danger_border": "#ff3d77",
+    "secondary_grad_top": "#2a2740",
+    "secondary_grad_bottom": "#13111d",
+}
+
+# Light Frosted cuts the cards out as well, so their text sits on light glass: it is darker
+# than usual. Things to click keep a fill of their own. The cut-out places get their colour
+# from set_window_bg_override().
+CUT_CARDS = {
+    "neon_cyan": "#003a5c",
+    "neon_magenta": "#78004c",
+    "fg": "#14101f",
+    "fg_muted": "#353047",
+    "card_border": "#c4b8ea",
+    "tile_bg": "#f6f3fd",
+    "input_bg": "#f6f4fc",
+    "input_border": "#a79bcb",
+    "track": "#d9d2ee",
+    "console_fg": "#0c2417",
+    "accent_grad_top": "#8a55f0",
+    "accent_grad_bottom": "#7c3aed",
+    "danger_grad_top": "#e23c3c",
+    "danger_grad_bottom": "#d42222",
+    "secondary_grad_top": "#fcfbff",
+    "secondary_grad_bottom": "#f1eefb",
+    "secondary_border": "#b9aede",
+}
+
+# With Frosted's cut-out background, the title and subtitle sit on tinted desktop. These
+# stay readable whether that desktop is black or white.
+TITLE_ON_TINT = {
+    "light": {"neon_cyan": "#004a70", "neon_magenta": "#8a0058", "neon_violet": "#4c1d95"},
+    "dark": {"neon_cyan": "#00e5ff", "neon_magenta": "#ffb3e8", "neon_violet": "#dcc2ff"},
+}
+
 # NOTE on dark-mode text contrast: DARK["fg_muted"] and DARK["input_border"]
 # / DARK["track"] were brightened relative to the earlier version — those
 # were the specific tokens driving "hard to read in dark mode" text
@@ -346,6 +391,8 @@ class ThemeManager:
         # everywhere, not just Windows.
         self.style.theme_use("clam")
         self._on_change: list[Callable[[dict], None]] = []
+        self._on_glass = False
+        self._cut_cards = False
         self._window_bg_override: Optional[str] = None   # set by winglass for Frosted glass
         self.mode = mode or detect_windows_theme()
         self.colors = LIGHT if self.mode == "light" else DARK
@@ -357,12 +404,17 @@ class ThemeManager:
         themselves too."""
         self._on_change.append(callback)
 
-    def set_window_bg_override(self, colour: Optional[str]) -> None:
+    def set_window_bg_override(self, colour: Optional[str], on_glass: bool = False,
+                               cut_cards: bool = False) -> None:
         """Paint the window background with `colour` instead of the theme's
-        (Frosted glass uses pure black, which Windows turns into glass).
-        None restores the theme's own window background."""
-        if colour == self._window_bg_override:
+        (Frosted glass uses a colour of its own, which it cuts out).
+        None restores the theme's own window background. on_glass: the whole
+        window is on Windows' own glass, which needs the ON_GLASS colours.
+        cut_cards: the cards and the log are cut out too."""
+        if (colour, on_glass, cut_cards) == (self._window_bg_override, self._on_glass, self._cut_cards):
             return
+        self._cut_cards = cut_cards
+        self._on_glass = on_glass
         self._window_bg_override = colour
         self.apply(self.mode)
 
@@ -374,6 +426,13 @@ class ThemeManager:
         c = dict(LIGHT if mode == "light" else DARK)
         if self._window_bg_override:
             c["window_bg"] = self._window_bg_override
+            c.update(TITLE_ON_TINT["light" if mode == "light" else "dark"])
+        if self._on_glass:
+            c.update(ON_GLASS)
+        if self._cut_cards:
+            c.update(CUT_CARDS)
+            for name in ("card_bg", "drop_bg", "console_bg"):
+                c[name] = self._window_bg_override
         self.colors = c
         s = self.style
         root = self.root
@@ -392,7 +451,8 @@ class ThemeManager:
         s.configure("CardMuted.TLabel", background=c["card_bg"], foreground=c["fg_muted"])
         s.configure("CardHeading.TLabel", background=c["card_bg"], foreground=c["fg"], font=heading_font)
         s.configure("Title.TLabel", background=c["window_bg"], foreground=c["fg"], font=title_font)
-        s.configure("Subtitle.TLabel", background=c["window_bg"], foreground=c["fg_muted"])
+        s.configure("Subtitle.TLabel", background=c["window_bg"],
+                    foreground=c["fg"] if self._window_bg_override else c["fg_muted"])
         s.configure("Header.TFrame", background=c["window_bg"])
 
         # 'clam' honors these directly, unlike the native theme this app
@@ -419,6 +479,9 @@ class ThemeManager:
         s.configure("Horizontal.TScale", background=c["accent"], troughcolor=c["track"],
                      bordercolor=c["input_border"], lightcolor=c["accent"], darkcolor=c["accent"])
 
+        # Without these, 'clam' draws a white field, which hides the dark theme's light text.
+        s.configure("TEntry", fieldbackground=c["input_bg"], foreground=c["fg"], insertcolor=c["fg"],
+                     bordercolor=c["input_border"], lightcolor=c["input_bg"], darkcolor=c["input_bg"])
         s.configure("TCombobox", fieldbackground=c["input_bg"], background=c["input_bg"],
                      foreground=c["fg"], arrowcolor=c["fg_muted"], bordercolor=c["input_border"],
                      lightcolor=c["input_bg"], darkcolor=c["input_bg"])
@@ -557,7 +620,7 @@ class AeroButton(tk.Canvas):
         elif self._hover:
             top, bottom = _lighten(top, 0.12), _lighten(bottom, 0.08)
 
-        text_fg = readable_text_color(_lerp_color(top, bottom, 0.55))
+        text_fg = "#ffffff" if c.get("on_glass") else readable_text_color(_lerp_color(top, bottom, 0.55))
         if self._tk_state == "disabled":
             text_fg = _lerp_color(text_fg, bottom, 0.35)
         return top, bottom, border, text_fg
@@ -675,7 +738,10 @@ class StatusChip(tk.Canvas):
         _, _, label = self.STATES[self._state]
         bg = self._resolve_bg()
         r = h / 2
-        if bg:
+        if bg and self.colors.get("on_glass"):
+            _round_rect(self, 2, 1, w - 2, h - 1, r, fill=_darken(bg, 0.8), outline=bg)
+            self.create_text(w / 2, h / 2, text=label, fill="#ffffff", font=("Segoe UI Semibold", 8))
+        elif bg:
             _round_rect(self, 2, 1, w - 2, h - 1, r, fill=bg, outline="")
             self.create_text(w / 2, h / 2, text=label, fill=readable_text_color(bg),
                               font=("Segoe UI Semibold", 8))
@@ -739,7 +805,7 @@ class RainbowProgressBar(tk.Canvas):
 
     def _hue_color(self, x: float, w: float) -> str:
         hue = ((x / max(w, 1)) * 0.85 + self._hue_offset) % 1.0
-        rr, gg, bb = colorsys.hsv_to_rgb(hue, 0.75, 1.0)
+        rr, gg, bb = colorsys.hsv_to_rgb(hue, 0.75, 0.35 if self.colors.get("on_glass") else 1.0)
         return _rgb_to_hex(rr * 255, gg * 255, bb * 255)
 
     def _draw(self):
@@ -761,7 +827,7 @@ class RainbowProgressBar(tk.Canvas):
         if fill_w >= 1:
             if self._active:
                 lead_hue = self._hue_offset % 1.0
-                rr, gg, bb = colorsys.hsv_to_rgb(lead_hue, 0.75, 1.0)
+                rr, gg, bb = colorsys.hsv_to_rgb(lead_hue, 0.75, 0.35 if self.colors.get("on_glass") else 1.0)
                 lead_color = _rgb_to_hex(rr * 255, gg * 255, bb * 255)
                 _round_rect(self, 0, 0, fill_w, h, r, fill=lead_color, outline="")
 
@@ -783,14 +849,17 @@ class RainbowProgressBar(tk.Canvas):
                     mid_color = self._hue_color(mid_x, w)
             else:
                 color = c["success"] if self._pct >= 100 else c["accent"]
+                if c.get("on_glass"):
+                    color = _darken(color, 0.75)
                 _round_rect(self, 0, 0, fill_w, h, r, fill=color, outline="")
                 if fill_w >= mid_x:
                     mid_color = color
 
         label = f"{int(round(self._pct))}%"
         font_size = max(8, int(h * 0.5))
-        self.create_text(mid_x, h / 2, text=label, fill=readable_text_color(mid_color),
-                          font=("Segoe UI Semibold", font_size))
+        self.create_text(mid_x, h / 2, text=label,
+                         fill="#ffffff" if self.colors.get("on_glass") else readable_text_color(mid_color),
+                         font=("Segoe UI Semibold", font_size))
 
     def _round_rect(self, x1, y1, x2, y2, r, **kwargs):
         return _round_rect(self, x1, y1, x2, y2, r, **kwargs)
@@ -926,18 +995,19 @@ class ToggleTile(tk.Canvas):
         w = max(self.winfo_width(), self._min_w)
         h = max(self.winfo_height(), self._min_h)
         c = self.colors
+        tile_bg = c.get("tile_bg", c["card_bg"])
         selected = bool(self.variable.get())
         r = 12
 
         if self._tk_state == "disabled":
-            border, fill, fg, icon_fg, bw = c["card_border"], c["card_bg"], c["fg_muted"], c["fg_muted"], 1
+            border, fill, fg, icon_fg, bw = c["card_border"], tile_bg, c["fg_muted"], c["fg_muted"], 1
         elif selected:
             border = c["accent"]
-            fill = _lerp_color(c["card_bg"], c["accent"], 0.24 if self._hover else 0.16)
+            fill = _lerp_color(tile_bg, c["accent"], 0.24 if self._hover else 0.16)
             fg, icon_fg, bw = c["fg"], c["accent"], 2.5
         else:
             border = c["accent"] if self._hover else c["card_border"]
-            fill = _lerp_color(c["card_bg"], c["fg_muted"], 0.10 if self._hover else 0.0)
+            fill = _lerp_color(tile_bg, c["fg_muted"], 0.10 if self._hover else 0.0)
             fg, icon_fg, bw = c["fg_muted"], c["fg_muted"], 1
 
         _round_rect(self, 0, 0, w, h, r, fill=border, outline="")
@@ -962,9 +1032,7 @@ class GradientLabel(tk.Canvas):
         self.colors = colors
         self.text = text
         self.font = font
-        self.stops = stops or [colors.get("neon_cyan", "#00e5ff"),
-                                colors.get("neon_violet", "#a855f7"),
-                                colors.get("neon_magenta", "#ff2ec4")]
+        self.stops = stops                    # None = the theme's neon colours
         self._tkfont = tkfont.Font(font=font)
         w = self._tkfont.measure(text) + 4
         h = self._tkfont.metrics("linespace") + 2
@@ -982,9 +1050,12 @@ class GradientLabel(tk.Canvas):
         x = 2
         y = self._tkfont.metrics("linespace") / 2 + 1
         n = max(1, len(self.text) - 1)
+        c = self.colors
+        stops = self.stops or [c.get("neon_cyan", "#00e5ff"), c.get("neon_violet", "#a855f7"),
+                               c.get("neon_magenta", "#ff2ec4")]
         for i, ch in enumerate(self.text):
             t = i / n if n else 0.0
-            color = _multi_lerp(self.stops, t)
+            color = _multi_lerp(stops, t)
             self.create_text(x, y, text=ch, font=self.font, fill=color, anchor="w")
             x += self._tkfont.measure(ch)
 

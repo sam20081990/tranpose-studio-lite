@@ -25,11 +25,12 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # Files and folders that go into Lite (relative to ROOT).
 INCLUDE = [
-    "app/converter.py", "app/edition.py", "app/main.py", "app/paths.py", "app/settings.py",
+    "app/converter.py", "app/edition.py", "app/main.py", "app/paths.py", "app/selftest.py", "app/settings.py",
     "app/splash.py", "app/theme.py", "app/transcriber.py", "app/winglass.py",
     "app/assets",
-    "tools/build.py", "tools/make_lite_public.py",
+    "tools/build.py", "tools/build_deps.py", "tools/make_lite_public.py",
     "tests/test_edition.py", "tests/test_converter.py", "tests/test_winglass.py", "tests/test_strip.py",
+    "tests/test_build_deps.py",
     "tests/conftest.py",
     "BUILD.bat", "BUILD_macos.sh", "installer.iss", "requirements.txt",
     "bin/PUT_FFMPEG_HERE.txt",
