@@ -17,13 +17,18 @@ Get **TranPoseStudio-Lite-Setup-1.1.0.exe** from the [Releases](../../releases) 
 - Writes a transcript as subtitles (`.srt`) and plain text (`.txt`) with the Whisper **tiny** or **base** model on the CPU, detecting the language by itself.
 - Light and dark themes, and Frosted glass, Fade or Solid window looks (`Ctrl+Shift+0` returns to Solid).
 
-## Coming soon: TranPose Studio Pro
+## System requirements
 
-TranPose Studio Pro is in alpha and beta testing now and will be out soon. It opens almost any video or
+- **Minimum:** Windows 10 (version 1803 or later) or Windows 11, 64-bit; a 64-bit Intel or AMD processor with 2 cores; 4 GB of memory; 1 GB of free disk space.
+- **Recommended:** a 4-core processor from 2015 or later, 8 GB of memory for long recordings, and an SSD.
+- No graphics card is needed. The base transcript model is built in; the tiny model downloads once (about 80 MB).
+
+## TranPose Studio Pro
+
+[TranPose Studio Pro](https://soumyadeep826.gumroad.com/l/tranpose-pro) opens almost any video or
 audio file (MP4, MKV, MOV, AVI, MP3, WAV and more), adds FLAC and original-audio output, audio-only and
 silent video, the larger Whisper models up to large-v3, NPU and GPU speed, and choosing the transcript
-language. It will be on [Gumroad](https://soumyadeep826.gumroad.com/l/tranpose-pro) as a one-time licence
-or a subscription.
+language. It's US$19.99 once, or US$1.99 a month or US$9.99 a year, for one PC.
 
 ## Build it yourself (Windows)
 
